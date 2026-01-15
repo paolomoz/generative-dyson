@@ -1,13 +1,17 @@
 {
-  "name": "@adobe/aem-boilerplate",
+  "name": "generative-dyson",
   "private": true,
-  "version": "1.3.0",
-  "description": "Starter project for Adobe Helix",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "AI-powered generative website for Dyson products",
   "scripts": {
     "lint:js": "eslint .",
     "lint:css": "stylelint \"blocks/**/*.css\" \"styles/*.css\"",
     "lint": "npm run lint:js && npm run lint:css",
-    "lint:fix": "npm run lint:js -- --fix && npm run lint:css -- --fix"
+    "lint:fix": "npm run lint:js -- --fix && npm run lint:css -- --fix",
+    "seed:generate": "node scripts/seed/seed-all.js",
+    "seed:local": "cd workers/generative-dyson-api && wrangler d1 execute generative-dyson-db --local --file=../../scripts/seed/all.sql",
+    "seed:remote": "cd workers/generative-dyson-api && wrangler d1 execute generative-dyson-db --remote --file=../../scripts/seed/all.sql"
   },
   "repository": {
     "type": "git",

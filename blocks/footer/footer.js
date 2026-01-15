@@ -16,5 +16,21 @@ export default async function decorate(block) {
   const footer = document.createElement('div');
   while (fragment.firstElementChild) footer.append(fragment.firstElementChild);
 
+  // Add classes to footer sections for styling
+  const sections = footer.querySelectorAll(':scope > div');
+  if (sections.length >= 1) {
+    // First section contains the link columns
+    sections[0].classList.add('footer-links');
+    // Make the inner divs into columns
+    const columns = sections[0].querySelectorAll(':scope > div');
+    columns.forEach((col) => col.classList.add('footer-column'));
+  }
+  if (sections.length >= 2) {
+    sections[1].classList.add('footer-legal');
+  }
+  if (sections.length >= 3) {
+    sections[2].classList.add('footer-copyright');
+  }
+
   block.append(footer);
 }

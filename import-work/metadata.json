@@ -1,0 +1,38 @@
+{
+  "url": "https://www.dyson.co.uk",
+  "timestamp": "2025-01-14T16:30:00.000Z",
+  "paths": {
+    "documentPath": "/",
+    "htmlFilePath": "index.html",
+    "mdFilePath": "index.md",
+    "dirPath": "",
+    "filename": "index"
+  },
+  "screenshot": "./screenshot.png",
+  "metadata": {
+    "title": "Dyson UK | Official Site",
+    "description": "Pioneering technology. Explore and shop the range of Dyson vacuum cleaners, hair care, purifiers, humidifiers, fans, hand dryers and lighting",
+    "canonical": "https://www.dyson.co.uk/en"
+  },
+  "images": {
+    "count": 29,
+    "sources": [
+      "https://dyson-h.assetsadobe2.com/is/image/content/dam/dyson/products/home/air-treatment/purifiers/hj10/fallback/Web-897-Hero-Banner-Animated-Fallback-BG.jpg",
+      "https://www.dyson.co.uk/content/dam/dyson/motifs/master/ec/dyson-purifier/hushjet-purifier-compact-left-dark.png",
+      "https://dyson-h.assetsadobe2.com/is/image/content/dam/dyson/images/products/primary/586121-01.png",
+      "https://dyson-h.assetsadobe2.com/is/image/content/dam/dyson/images/products/primary/598976-01.png",
+      "https://dyson-h.assetsadobe2.com/is/image/content/dam/dyson/images/products/primary/492666-01.png",
+      "https://dyson-h.assetsadobe2.com/is/image/content/dam/dyson/images/products/primary/112905-01.png",
+      "https://dyson-h.assetsadobe2.com/is/image/content/dam/dyson/gb/homepage-user-banners/692-Homepage-Tile.jpg",
+      "https://dyson-h.assetsadobe2.com/is/image/content/dam/dyson/home-page/Web-590-Homepage-anchor-card-West.jpg",
+      "https://dyson-h.assetsadobe2.com/is/image/content/dam/dyson/images/carousel-tiles/home/Web_897_PDP_Module14_2.jpg",
+      "https://dyson-h.assetsadobe2.com/is/image/content/dam/dyson/images/carousel-tiles/beauty/Web_805_PDP_Onward_Journey_Card_1.jpg"
+    ]
+  },
+  "pageStructure": {
+    "totalSections": 10,
+    "hasHero": true,
+    "hasProductCards": true,
+    "hasCategoryTiles": true
+  }
+}

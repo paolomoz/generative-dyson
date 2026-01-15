@@ -1,0 +1,114 @@
+{
+  "accessories": [
+    {
+      "sku": "ACC-HEPA-FILTER-V15",
+      "name": "HEPA Filter for V15/V12",
+      "category": "filter",
+      "price": 39.99,
+      "compatible_products": ["V15-DETECT-ABSOLUTE", "V15-DETECT-COMPLETE", "V12-DETECT-SLIM"],
+      "replacement_cycle_months": 12,
+      "description": "Replacement HEPA filter. Wash monthly, replace annually for optimal performance.",
+      "image_url": "/images/accessories/hepa-filter-v15.png",
+      "in_stock": true
+    },
+    {
+      "sku": "ACC-HEPA-FILTER-GEN5",
+      "name": "HEPA Filter for Gen5detect",
+      "category": "filter",
+      "price": 44.99,
+      "compatible_products": ["GEN5-DETECT-ABSOLUTE"],
+      "replacement_cycle_months": 12,
+      "description": "Advanced HEPA filtration for Gen5detect vacuums.",
+      "image_url": "/images/accessories/hepa-filter-gen5.png",
+      "in_stock": true
+    },
+    {
+      "sku": "ACC-BATTERY-V15",
+      "name": "Click-in Battery for V15",
+      "category": "battery",
+      "price": 149.99,
+      "compatible_products": ["V15-DETECT-ABSOLUTE", "V15-DETECT-COMPLETE"],
+      "replacement_cycle_months": 36,
+      "description": "Spare click-in battery for extended cleaning sessions.",
+      "image_url": "/images/accessories/battery-v15.png",
+      "in_stock": true
+    },
+    {
+      "sku": "ACC-HAIR-SCREW-TOOL",
+      "name": "Hair Screw Tool",
+      "category": "attachment",
+      "price": 39.99,
+      "compatible_products": ["V15-DETECT-ABSOLUTE", "V15-DETECT-COMPLETE", "GEN5-DETECT-ABSOLUTE", "V12-DETECT-SLIM"],
+      "replacement_cycle_months": null,
+      "description": "Anti-tangle conical brush for pet hair and long hair removal.",
+      "image_url": "/images/accessories/hair-screw-tool.png",
+      "in_stock": true
+    },
+    {
+      "sku": "ACC-MOTORBAR-HEAD",
+      "name": "Digital Motorbar Cleaner Head",
+      "category": "attachment",
+      "price": 119.99,
+      "compatible_products": ["V15-DETECT-ABSOLUTE", "V15-DETECT-COMPLETE", "GEN5-DETECT-ABSOLUTE"],
+      "replacement_cycle_months": null,
+      "description": "Deep cleans carpets and hard floors. De-tangling vanes remove hair.",
+      "image_url": "/images/accessories/motorbar-head.png",
+      "in_stock": true
+    },
+    {
+      "sku": "ACC-FLUFFY-HEAD",
+      "name": "Fluffy Cleaner Head",
+      "category": "attachment",
+      "price": 99.99,
+      "compatible_products": ["V15-DETECT-ABSOLUTE", "V15-DETECT-COMPLETE", "V12-DETECT-SLIM", "V8-ABSOLUTE"],
+      "replacement_cycle_months": null,
+      "description": "Soft woven nylon for gentle hard floor cleaning.",
+      "image_url": "/images/accessories/fluffy-head.png",
+      "in_stock": true
+    },
+    {
+      "sku": "ACC-FLOOR-DOCK",
+      "name": "Floor Dok",
+      "category": "stand",
+      "price": 79.99,
+      "compatible_products": ["V15-DETECT-ABSOLUTE", "V15-DETECT-COMPLETE", "GEN5-DETECT-ABSOLUTE", "V12-DETECT-SLIM"],
+      "replacement_cycle_months": null,
+      "description": "Floor-standing charging dock with accessory storage.",
+      "image_url": "/images/accessories/floor-dok.png",
+      "in_stock": true
+    },
+    {
+      "sku": "ACC-PURIFIER-FILTER",
+      "name": "HEPA+Carbon Filter for Purifier",
+      "category": "filter",
+      "price": 69.99,
+      "compatible_products": ["PURIFIER-HOT-COOL"],
+      "replacement_cycle_months": 12,
+      "description": "Combined HEPA and activated carbon filter for air purifiers.",
+      "image_url": "/images/accessories/purifier-filter.png",
+      "in_stock": true
+    },
+    {
+      "sku": "ACC-DIFFUSER-SUPERSONIC",
+      "name": "Diffuser Attachment",
+      "category": "attachment",
+      "price": 39.99,
+      "compatible_products": ["SUPERSONIC-ORIGIN", "SUPERSONIC-NURAL"],
+      "replacement_cycle_months": null,
+      "description": "Disperses air evenly for defined curls and waves.",
+      "image_url": "/images/accessories/diffuser.png",
+      "in_stock": true
+    },
+    {
+      "sku": "ACC-AIRWRAP-BARRELS-30MM",
+      "name": "30mm Airwrap Barrels",
+      "category": "attachment",
+      "price": 49.99,
+      "compatible_products": ["AIRWRAP-COMPLETE"],
+      "replacement_cycle_months": null,
+      "description": "Create tight curls and ringlets with 30mm barrels.",
+      "image_url": "/images/accessories/airwrap-barrels-30.png",
+      "in_stock": true
+    }
+  ]
+}

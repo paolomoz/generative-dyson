@@ -1,0 +1,116 @@
+{
+  "guides": [
+    {
+      "id": 1,
+      "title": "Deep Clean Carpet",
+      "slug": "deep-clean-carpet",
+      "surface_type": "carpet",
+      "difficulty": "medium",
+      "time_minutes": 30,
+      "products_recommended": ["V15-DETECT-ABSOLUTE", "GEN5-DETECT-ABSOLUTE"],
+      "attachments_recommended": ["ACC-MOTORBAR-HEAD"],
+      "steps": [
+        {"order": 1, "instruction": "Remove loose items and furniture from the area"},
+        {"order": 2, "instruction": "Use crevice tool along edges and corners"},
+        {"order": 3, "instruction": "Attach motorbar cleaner head"},
+        {"order": 4, "instruction": "Set to boost mode for high-traffic areas"},
+        {"order": 5, "instruction": "Make slow, overlapping passes"},
+        {"order": 6, "instruction": "Empty bin when indicator shows full"}
+      ],
+      "tips": "For best results, vacuum in multiple directions to lift carpet fibers and capture deeply embedded dirt."
+    },
+    {
+      "id": 2,
+      "title": "Hardwood Floor Care",
+      "slug": "hardwood-floor-care",
+      "surface_type": "hardwood",
+      "difficulty": "easy",
+      "time_minutes": 15,
+      "products_recommended": ["V15-DETECT-ABSOLUTE", "V12-DETECT-SLIM"],
+      "attachments_recommended": ["ACC-FLUFFY-HEAD"],
+      "steps": [
+        {"order": 1, "instruction": "Attach soft roller (Fluffy) cleaner head"},
+        {"order": 2, "instruction": "Enable laser dust detection to see fine particles"},
+        {"order": 3, "instruction": "Use auto mode for intelligent suction adjustment"},
+        {"order": 4, "instruction": "Move in the direction of wood grain"},
+        {"order": 5, "instruction": "Check LCD screen to verify dust removal"}
+      ],
+      "tips": "The laser reveals dust invisible to the naked eye. Watch the particle count drop on the LCD screen."
+    },
+    {
+      "id": 3,
+      "title": "Pet Hair Removal",
+      "slug": "pet-hair-removal",
+      "surface_type": "upholstery",
+      "difficulty": "medium",
+      "time_minutes": 20,
+      "products_recommended": ["V15-DETECT-COMPLETE", "GEN5-DETECT-ABSOLUTE"],
+      "attachments_recommended": ["ACC-HAIR-SCREW-TOOL"],
+      "steps": [
+        {"order": 1, "instruction": "Attach hair screw tool for upholstery"},
+        {"order": 2, "instruction": "Work in sections across furniture"},
+        {"order": 3, "instruction": "Use short, overlapping strokes"},
+        {"order": 4, "instruction": "The anti-tangle technology prevents hair wrap"},
+        {"order": 5, "instruction": "Switch to crevice tool for cushion gaps"}
+      ],
+      "tips": "The conical brush bar design prevents hair from wrapping, so you spend less time on maintenance."
+    },
+    {
+      "id": 4,
+      "title": "Mattress Cleaning",
+      "slug": "mattress-cleaning",
+      "surface_type": "mattress",
+      "difficulty": "thorough",
+      "time_minutes": 25,
+      "products_recommended": ["V15-DETECT-ABSOLUTE", "GEN5-DETECT-ABSOLUTE"],
+      "attachments_recommended": ["ACC-HAIR-SCREW-TOOL"],
+      "steps": [
+        {"order": 1, "instruction": "Strip all bedding from mattress"},
+        {"order": 2, "instruction": "Use mini motorized tool or mattress tool"},
+        {"order": 3, "instruction": "Vacuum entire surface in overlapping rows"},
+        {"order": 4, "instruction": "Pay extra attention to seams and edges"},
+        {"order": 5, "instruction": "Vacuum both sides if possible"},
+        {"order": 6, "instruction": "Allow mattress to air out before remaking"}
+      ],
+      "tips": "HEPA filtration captures allergens like dust mites. Clean mattresses monthly for allergy relief."
+    },
+    {
+      "id": 5,
+      "title": "Car Interior Detailing",
+      "slug": "car-interior-detailing",
+      "surface_type": "car",
+      "difficulty": "thorough",
+      "time_minutes": 45,
+      "products_recommended": ["V12-DETECT-SLIM", "V8-ABSOLUTE"],
+      "attachments_recommended": [],
+      "steps": [
+        {"order": 1, "instruction": "Remove floor mats and shake out debris"},
+        {"order": 2, "instruction": "Use crevice tool for seat rails and tight spaces"},
+        {"order": 3, "instruction": "Vacuum seats with mini motorized tool"},
+        {"order": 4, "instruction": "Clean dashboard vents with soft brush"},
+        {"order": 5, "instruction": "Vacuum floor mats separately"},
+        {"order": 6, "instruction": "Replace mats and do final pass"}
+      ],
+      "tips": "The lightweight V12 is ideal for car cleaning. The extension hose reaches every corner."
+    },
+    {
+      "id": 6,
+      "title": "Allergy-Friendly Home",
+      "slug": "allergy-friendly-home",
+      "surface_type": "whole-home",
+      "difficulty": "thorough",
+      "time_minutes": 60,
+      "products_recommended": ["GEN5-DETECT-ABSOLUTE", "PURIFIER-HOT-COOL"],
+      "attachments_recommended": ["ACC-HEPA-FILTER-GEN5"],
+      "steps": [
+        {"order": 1, "instruction": "Start with air purifier on max for 30 minutes"},
+        {"order": 2, "instruction": "Vacuum soft furnishings and curtains"},
+        {"order": 3, "instruction": "Clean all carpeted areas thoroughly"},
+        {"order": 4, "instruction": "Vacuum hard floors with laser detection"},
+        {"order": 5, "instruction": "Clean mattresses and pillows"},
+        {"order": 6, "instruction": "Leave purifier running on auto mode"}
+      ],
+      "tips": "Whole-machine HEPA filtration captures 99.97% of particles as small as 0.3 microns."
+    }
+  ]
+}

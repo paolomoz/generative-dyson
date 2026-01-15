@@ -1,0 +1,84 @@
+{
+  "videos": [
+    {
+      "id": "sample-v15-overview",
+      "title": "V15 Detect - Complete Overview",
+      "description": "Discover the features of the Dyson V15 Detect cordless vacuum with laser dust detection.",
+      "thumbnail_url": "/images/videos/v15-overview-thumb.jpg",
+      "duration_seconds": 245,
+      "published_at": "2024-01-15",
+      "categories": ["product", "overview"],
+      "products_mentioned": ["V15-DETECT-ABSOLUTE", "V15-DETECT-COMPLETE"]
+    },
+    {
+      "id": "sample-gen5-launch",
+      "title": "Introducing Gen5detect",
+      "description": "Meet the most powerful Dyson cordless vacuum ever made.",
+      "thumbnail_url": "/images/videos/gen5-launch-thumb.jpg",
+      "duration_seconds": 180,
+      "published_at": "2024-03-01",
+      "categories": ["product", "launch"],
+      "products_mentioned": ["GEN5-DETECT-ABSOLUTE"]
+    },
+    {
+      "id": "sample-pet-hair-howto",
+      "title": "How to Remove Pet Hair",
+      "description": "Tips and techniques for removing pet hair from carpets and furniture.",
+      "thumbnail_url": "/images/videos/pet-hair-thumb.jpg",
+      "duration_seconds": 320,
+      "published_at": "2024-02-10",
+      "categories": ["how-to", "cleaning"],
+      "products_mentioned": ["V15-DETECT-COMPLETE", "GEN5-DETECT-ABSOLUTE"]
+    },
+    {
+      "id": "sample-filter-cleaning",
+      "title": "How to Clean Your Dyson Filter",
+      "description": "Step-by-step guide to washing and maintaining your vacuum filter.",
+      "thumbnail_url": "/images/videos/filter-cleaning-thumb.jpg",
+      "duration_seconds": 195,
+      "published_at": "2024-01-20",
+      "categories": ["how-to", "maintenance"],
+      "products_mentioned": ["V15-DETECT-ABSOLUTE", "V12-DETECT-SLIM", "V8-ABSOLUTE"]
+    },
+    {
+      "id": "sample-v15-vs-v12",
+      "title": "V15 vs V12 Comparison",
+      "description": "Which cordless vacuum is right for you? We compare the V15 and V12.",
+      "thumbnail_url": "/images/videos/v15-v12-comparison-thumb.jpg",
+      "duration_seconds": 420,
+      "published_at": "2024-02-25",
+      "categories": ["comparison"],
+      "products_mentioned": ["V15-DETECT-ABSOLUTE", "V12-DETECT-SLIM"]
+    },
+    {
+      "id": "sample-purifier-setup",
+      "title": "Setting Up Your Dyson Purifier",
+      "description": "Unboxing and initial setup guide for Dyson air purifiers.",
+      "thumbnail_url": "/images/videos/purifier-setup-thumb.jpg",
+      "duration_seconds": 280,
+      "published_at": "2024-01-30",
+      "categories": ["how-to", "setup"],
+      "products_mentioned": ["PURIFIER-HOT-COOL", "PURIFIER-BIG-QUIET"]
+    },
+    {
+      "id": "sample-airwrap-styling",
+      "title": "Airwrap Styling Tutorial",
+      "description": "Create curls, waves, and smooth styles with the Dyson Airwrap.",
+      "thumbnail_url": "/images/videos/airwrap-styling-thumb.jpg",
+      "duration_seconds": 540,
+      "published_at": "2024-03-05",
+      "categories": ["how-to", "styling"],
+      "products_mentioned": ["AIRWRAP-COMPLETE"]
+    },
+    {
+      "id": "sample-supersonic-tips",
+      "title": "Supersonic Hair Dryer Tips",
+      "description": "Get the most from your Dyson Supersonic with these professional tips.",
+      "thumbnail_url": "/images/videos/supersonic-tips-thumb.jpg",
+      "duration_seconds": 360,
+      "published_at": "2024-02-15",
+      "categories": ["how-to", "tips"],
+      "products_mentioned": ["SUPERSONIC-ORIGIN", "SUPERSONIC-NURAL"]
+    }
+  ]
+}

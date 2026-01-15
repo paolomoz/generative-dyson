@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/schemas/config/config.schema.json",
+  "name": "generative-dyson-analytics",
+  "main": "src/index.ts",
+  "compatibility_date": "2024-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // KV Namespace for analytics data
+  "kv_namespaces": [
+    {
+      "binding": "ANALYTICS",
+      "id": "c189f79d516f4ccfafd1187e9a7de703"
+    },
+    {
+      "binding": "CACHE",
+      "id": "a619a450daf442bcb6d68dcfb5492a2e"
+    }
+  ],
+
+  // D1 Database for page data
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "generative-dyson-db",
+      "database_id": "a3b45586-7782-4fa4-9b36-25d95bbd7014"
+    }
+  ],
+
+  // AI binding for multi-agent analysis
+  "ai": {
+    "binding": "AI"
+  },
+
+  // Environment variables
+  "vars": {
+    "ENVIRONMENT": "production"
+  }
+}

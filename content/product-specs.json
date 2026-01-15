@@ -1,0 +1,126 @@
+{
+  "specs": [
+    {
+      "sku": "V15-DETECT-ABSOLUTE",
+      "suction_aw": 230,
+      "runtime_minutes": 60,
+      "runtime_eco_minutes": 60,
+      "bin_capacity_liters": 0.76,
+      "weight_kg": 3.1,
+      "filtration": "Whole-machine HEPA",
+      "cleaner_head": "Laser Slim Fluffy, High Torque",
+      "dimensions": "1277 x 250 x 261mm",
+      "color_options": ["Nickel/Yellow", "Blue/Nickel"]
+    },
+    {
+      "sku": "V15-DETECT-COMPLETE",
+      "suction_aw": 230,
+      "runtime_minutes": 60,
+      "runtime_eco_minutes": 60,
+      "bin_capacity_liters": 0.76,
+      "weight_kg": 3.1,
+      "filtration": "Whole-machine HEPA",
+      "cleaner_head": "Laser Slim Fluffy, High Torque, Hair Screw",
+      "dimensions": "1277 x 250 x 261mm",
+      "color_options": ["Nickel/Yellow"]
+    },
+    {
+      "sku": "GEN5-DETECT-ABSOLUTE",
+      "suction_aw": 262,
+      "runtime_minutes": 70,
+      "runtime_eco_minutes": 70,
+      "bin_capacity_liters": 0.77,
+      "weight_kg": 3.2,
+      "filtration": "Whole-machine HEPA",
+      "cleaner_head": "Fluffy Optic, Digital Motorbar",
+      "dimensions": "1287 x 250 x 261mm",
+      "color_options": ["Purple/Nickel", "Yellow/Nickel"]
+    },
+    {
+      "sku": "V12-DETECT-SLIM",
+      "suction_aw": 150,
+      "runtime_minutes": 60,
+      "runtime_eco_minutes": 60,
+      "bin_capacity_liters": 0.35,
+      "weight_kg": 2.2,
+      "filtration": "Whole-machine HEPA",
+      "cleaner_head": "Laser Slim Fluffy, Motorbar",
+      "dimensions": "1095 x 234 x 250mm",
+      "color_options": ["Yellow/Nickel"]
+    },
+    {
+      "sku": "V8-ABSOLUTE",
+      "suction_aw": 115,
+      "runtime_minutes": 40,
+      "runtime_eco_minutes": 40,
+      "bin_capacity_liters": 0.54,
+      "weight_kg": 2.6,
+      "filtration": "Whole-machine filtration",
+      "cleaner_head": "Soft roller, Direct drive",
+      "dimensions": "1237 x 224 x 250mm",
+      "color_options": ["Silver/Nickel"]
+    },
+    {
+      "sku": "PURIFIER-HOT-COOL",
+      "cadr_m3h": 350,
+      "coverage_sqft": 600,
+      "hepa_grade": "H13",
+      "noise_db": 62,
+      "heat_settings": 10,
+      "dimensions": "764 x 248 x 248mm",
+      "weight_kg": 5.7,
+      "color_options": ["White/Silver", "Black/Nickel"]
+    },
+    {
+      "sku": "PURIFIER-BIG-QUIET",
+      "cadr_m3h": 560,
+      "coverage_sqft": 1000,
+      "hepa_grade": "H13",
+      "noise_db": 56,
+      "dimensions": "850 x 350 x 350mm",
+      "weight_kg": 8.2,
+      "color_options": ["Nickel/Blue"]
+    },
+    {
+      "sku": "SUPERSONIC-ORIGIN",
+      "heat_settings": 4,
+      "speed_settings": 3,
+      "weight_kg": 0.72,
+      "cord_length_m": 2.7,
+      "attachments_included": ["Smoothing nozzle", "Styling concentrator", "Diffuser"],
+      "color_options": ["Black/Nickel"]
+    },
+    {
+      "sku": "SUPERSONIC-NURAL",
+      "heat_settings": 4,
+      "speed_settings": 3,
+      "weight_kg": 0.73,
+      "cord_length_m": 2.7,
+      "attachments_included": ["Smoothing nozzle", "Styling concentrator", "Diffuser", "Gentle air attachment", "Wide-tooth comb"],
+      "color_options": ["Ceramic Pink/Rose Gold", "Prussian Blue/Rich Copper"]
+    },
+    {
+      "sku": "AIRWRAP-COMPLETE",
+      "heat_settings": 3,
+      "speed_settings": 3,
+      "weight_kg": 0.67,
+      "cord_length_m": 2.7,
+      "attachments_included": ["30mm barrels", "40mm barrels", "Coanda smoothing dryer", "Round volumising brush", "Soft smoothing brush"],
+      "color_options": ["Nickel/Copper", "Prussian Blue/Copper"]
+    },
+    {
+      "sku": "CORRALE-STRAIGHTENER",
+      "heat_settings": 3,
+      "runtime_minutes": 30,
+      "weight_kg": 0.56,
+      "dimensions": "292 x 45 x 41mm",
+      "color_options": ["Black/Purple", "Copper/Nickel"]
+    },
+    {
+      "sku": "LIGHTCYCLE-MORPH",
+      "dimensions": "523 x 206 x 206mm",
+      "weight_kg": 3.4,
+      "color_options": ["White/Silver", "Black"]
+    }
+  ]
+}

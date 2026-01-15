@@ -1,20 +1,122 @@
+/* Footer Styles - Dyson Theme */
 footer {
-  background-color: var(--light-color);
+  background-color: #000;
+  color: #fff;
   font-size: var(--body-font-size-xs);
 }
 
 footer .footer > div {
   margin: auto;
   max-width: 1200px;
-  padding: 40px 24px 24px;
+  padding: 0 24px;
 }
 
 footer .footer p {
   margin: 0;
 }
 
-@media (width >= 900px) {
-  footer .footer > div {
-    padding: 40px 32px 24px;
+footer a {
+  color: #999;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+footer a:hover {
+  color: #fff;
+  text-decoration: none;
+}
+
+/* Link columns - main section */
+footer .footer-links {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 40px;
+  padding: 48px 24px;
+}
+
+footer .footer-column h4 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 20px;
+  color: #fff;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+footer .footer-column h4:not(:first-child) {
+  margin-top: 32px;
+}
+
+footer .footer-column ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+footer .footer-column li {
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+footer .footer-column a {
+  color: #999;
+  font-size: 13px;
+}
+
+footer .footer-column a:hover {
+  color: #fff;
+}
+
+/* Legal links - middle section */
+footer .footer-legal {
+  padding: 24px;
+  border-top: 1px solid #333;
+}
+
+footer .footer-legal p {
+  color: #666;
+  font-size: 11px;
+  line-height: 1.8;
+  text-align: left;
+}
+
+footer .footer-legal a {
+  color: #666;
+  font-size: 11px;
+}
+
+footer .footer-legal a:hover {
+  color: #999;
+}
+
+/* Copyright - bottom section */
+footer .footer-copyright {
+  padding: 16px 24px 32px;
+  text-align: left;
+}
+
+footer .footer-copyright p {
+  color: #666;
+  font-size: 11px;
+}
+
+/* Responsive - tablet */
+@media (width <= 968px) {
+  footer .footer-links {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 32px;
+  }
+}
+
+/* Responsive - mobile */
+@media (width <= 600px) {
+  footer .footer-links {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding: 32px 24px;
+  }
+
+  footer .footer-legal p {
+    line-height: 2;
   }
 }

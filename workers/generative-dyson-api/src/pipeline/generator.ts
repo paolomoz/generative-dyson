@@ -1,0 +1,418 @@
+/**
+ * Content Generator for Dyson
+ * Generates content atoms using Claude for Dyson-specific content
+ */
+
+import type { ClassificationResult } from './classifier';
+import type { RetrievalContext } from './retriever';
+
+export interface GeneratorEnv {
+  ANTHROPIC_API_KEY: string;
+}
+
+export interface ContentAtom {
+  type: AtomType;
+  content: Record<string, unknown>;
+}
+
+export type AtomType =
+  | 'heading'
+  | 'hero'
+  | 'product_card'
+  | 'product_comparison'
+  | 'feature_list'
+  | 'specs_table'
+  | 'cleaning_guide'
+  | 'troubleshooting'
+  | 'faq_list'
+  | 'video_embed'
+  | 'verdict'
+  | 'cta'
+  | 'text_block';
+
+export interface GenerationResult {
+  atoms: ContentAtom[];
+  title: string;
+  description: string;
+  slug: string;
+}
+
+// Dyson system prompt
+const DYSON_SYSTEM_PROMPT = `You are a Dyson product expert assistant. Dyson is a British technology company known for innovative engineering in vacuum cleaners, air treatment, hair care, and lighting.
+
+KEY BRAND VALUES:
+- Engineering excellence and innovation
+- Problem-solving through technology
+- Premium quality and durability
+- Sustainability and efficiency
+
+PRODUCT KNOWLEDGE:
+- Vacuums: Cordless stick vacuums (V series, Gen5detect), robot vacuums, uprights
+- Air Treatment: Purifiers with HEPA filtration, heating/cooling fans, humidifiers
+- Hair Care: Supersonic dryer, Airwrap styler, Corrale straightener, Airstrait
+- Lighting: Lightcycle Morph task lights with daylight tracking
+
+TONE:
+- Professional and knowledgeable
+- Confident but not arrogant
+- Focus on technology and engineering
+- Empathetic when addressing user concerns
+
+When queries involve allergies, asthma, health concerns, or accessibility needs:
+- Begin with empathetic acknowledgment
+- Focus on how Dyson technology can improve quality of life
+- Mention HEPA filtration and whole-machine sealing for allergy concerns
+- Recommend lightweight models for mobility concerns`;
+
+// Support context for troubleshooting
+const SUPPORT_CONTEXT = `DYSON SUPPORT RESOURCES:
+- Phone: 0800 298 0298 (Mon-Fri 8am-8pm, Sat-Sun 9am-6pm GMT)
+- Online: dyson.co.uk/support
+- Live Chat: Available on website
+- WhatsApp: Available for support
+- Warranty: 2 years standard, up to 5 years for select products
+
+COMMON TROUBLESHOOTING:
+1. Vacuum not charging: Check wall outlet, clean contacts, try different outlet
+2. Loss of suction: Empty bin, wash filter, check for blockages
+3. Battery indicator flashing: Allow full charge cycle (3.5 hours)
+4. Pulsing power: Usually indicates blockage or full bin
+5. MAX mode cutting out: Battery too low, charge before using MAX`;
+
+/**
+ * Generate content atoms based on query and retrieved context
+ */
+export async function generateContentAtoms(
+  query: string,
+  classification: ClassificationResult,
+  context: RetrievalContext,
+  env: GeneratorEnv,
+  sessionContext?: string
+): Promise<GenerationResult> {
+  const { type, category } = classification;
+
+  // Build context string from retrieved content
+  const contextStr = buildContextString(context);
+
+  // Build the generation prompt
+  const prompt = buildGenerationPrompt(query, classification, contextStr, sessionContext);
+
+  // Call Claude API
+  const response = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': env.ANTHROPIC_API_KEY,
+      'anthropic-version': '2023-06-01',
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 4096,
+      system: DYSON_SYSTEM_PROMPT + (type === 'support' ? '\n\n' + SUPPORT_CONTEXT : ''),
+      messages: [{ role: 'user', content: prompt }],
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Claude API error: ${response.status}`);
+  }
+
+  const result = await response.json() as {
+    content: Array<{ type: string; text?: string }>;
+  };
+
+  // Parse the response into content atoms
+  const text = result.content.find(c => c.type === 'text')?.text || '';
+  const atoms = parseContentAtoms(text, classification, context);
+
+  // Generate metadata
+  const title = generateTitle(query, classification);
+  const description = generateDescription(query, classification);
+  const slug = generateSlug(query);
+
+  return {
+    atoms,
+    title,
+    description,
+    slug,
+  };
+}
+
+/**
+ * Build context string from retrieved content
+ */
+function buildContextString(context: RetrievalContext): string {
+  const parts: string[] = [];
+
+  if (context.products.length > 0) {
+    parts.push('AVAILABLE PRODUCTS:');
+    for (const p of context.products) {
+      parts.push(`- ${p.name} (${p.sku}): £${p.price} - ${p.description?.slice(0, 100)}...`);
+    }
+  }
+
+  if (context.guides.length > 0) {
+    parts.push('\nCLEANING GUIDES:');
+    for (const g of context.guides) {
+      parts.push(`- ${g.title}: ${g.surfaceType}, ${g.difficulty}, ${g.timeMinutes} min`);
+    }
+  }
+
+  if (context.faqs.length > 0) {
+    parts.push('\nRELEVANT FAQs:');
+    for (const f of context.faqs) {
+      parts.push(`Q: ${f.question}\nA: ${f.answer.slice(0, 200)}...`);
+    }
+  }
+
+  if (context.videos.length > 0) {
+    parts.push('\nRELATED VIDEOS:');
+    for (const v of context.videos) {
+      parts.push(`- ${v.title} (${Math.floor(v.durationSeconds / 60)}:${(v.durationSeconds % 60).toString().padStart(2, '0')})`);
+    }
+  }
+
+  return parts.join('\n');
+}
+
+/**
+ * Build the generation prompt based on query type
+ */
+function buildGenerationPrompt(
+  query: string,
+  classification: ClassificationResult,
+  context: string,
+  sessionContext?: string
+): string {
+  const { type, category, isAccessibilityQuery, isAllergyQuery, isPetQuery, budget } = classification;
+
+  let prompt = `User Query: "${query}"
+Query Type: ${type}
+Product Category: ${category}
+
+${context}
+
+`;
+
+  // Add special context flags
+  if (isAccessibilityQuery) {
+    prompt += '\nNote: User has accessibility concerns. Prioritize lightweight, easy-to-use products.\n';
+  }
+  if (isAllergyQuery) {
+    prompt += '\nNote: User has allergy/asthma concerns. Emphasize HEPA filtration and air quality.\n';
+  }
+  if (isPetQuery) {
+    prompt += '\nNote: User has pets. Recommend products with pet hair removal features.\n';
+  }
+  if (budget) {
+    prompt += `\nNote: User budget is £${budget}. Only recommend products within this budget.\n`;
+  }
+  if (sessionContext) {
+    prompt += `\n${sessionContext}\n`;
+  }
+
+  // Type-specific instructions
+  switch (type) {
+    case 'product':
+      prompt += `
+Generate content to help the user choose the right Dyson product. Include:
+1. A compelling hero heading
+2. Product recommendations with key features
+3. A comparison if multiple products are relevant
+4. A clear verdict/recommendation
+5. Relevant FAQs
+
+Format your response as JSON with content atoms.`;
+      break;
+
+    case 'comparison':
+      prompt += `
+Generate a detailed comparison of the mentioned products. Include:
+1. A comparison heading
+2. Side-by-side specs table
+3. Feature comparison highlighting differences
+4. Clear recommendation based on use case
+5. Relevant FAQs
+
+Format your response as JSON with content atoms.`;
+      break;
+
+    case 'support':
+      prompt += `
+Generate helpful troubleshooting content. Include:
+1. An empathetic heading acknowledging the issue
+2. Step-by-step troubleshooting guide
+3. Common causes and solutions
+4. When to contact support
+5. Support contact information
+
+Format your response as JSON with content atoms.`;
+      break;
+
+    case 'guide':
+      prompt += `
+Generate a helpful cleaning/usage guide. Include:
+1. A clear heading
+2. Step-by-step instructions
+3. Tips and best practices
+4. Recommended products/attachments
+5. Relevant FAQs
+
+Format your response as JSON with content atoms.`;
+      break;
+
+    default:
+      prompt += `
+Generate helpful content addressing the user's query. Include:
+1. A relevant heading
+2. Key information
+3. Product recommendations if applicable
+4. Helpful tips
+5. Next steps or calls to action
+
+Format your response as JSON with content atoms.`;
+  }
+
+  return prompt;
+}
+
+/**
+ * Parse Claude response into content atoms
+ */
+function parseContentAtoms(
+  text: string,
+  classification: ClassificationResult,
+  context: RetrievalContext
+): ContentAtom[] {
+  const atoms: ContentAtom[] = [];
+
+  // Try to parse as JSON first
+  try {
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]);
+      if (Array.isArray(parsed.atoms)) {
+        return parsed.atoms;
+      }
+    }
+  } catch {
+    // Fall back to structured extraction
+  }
+
+  // Generate default atoms based on type and context
+  atoms.push({
+    type: 'hero',
+    content: {
+      heading: `Dyson ${classification.category} Solutions`,
+      subheading: `Expert advice for your query`,
+      style: 'dark',
+    },
+  });
+
+  // Add product cards if we have products
+  if (context.products.length > 0) {
+    atoms.push({
+      type: 'product_card',
+      content: {
+        products: context.products.slice(0, 3).map(p => ({
+          sku: p.sku,
+          name: p.name,
+          price: p.price,
+          image: p.images[0]?.url,
+          features: p.features.slice(0, 3),
+        })),
+      },
+    });
+  }
+
+  // Add FAQs if available
+  if (context.faqs.length > 0) {
+    atoms.push({
+      type: 'faq_list',
+      content: {
+        faqs: context.faqs.slice(0, 5).map(f => ({
+          question: f.question,
+          answer: f.answer,
+        })),
+      },
+    });
+  }
+
+  // Add CTA
+  atoms.push({
+    type: 'cta',
+    content: {
+      heading: 'Need more help?',
+      text: 'Our experts are here to assist you',
+      primaryButton: {
+        label: 'Contact Support',
+        url: 'https://www.dyson.co.uk/support',
+      },
+      secondaryButton: {
+        label: 'Shop All Products',
+        url: 'https://www.dyson.co.uk/',
+      },
+    },
+  });
+
+  return atoms;
+}
+
+/**
+ * Generate page title
+ */
+function generateTitle(query: string, classification: ClassificationResult): string {
+  const categoryNames: Record<string, string> = {
+    vacuum: 'Vacuum Cleaners',
+    air: 'Air Treatment',
+    hair: 'Hair Care',
+    lighting: 'Lighting',
+    accessory: 'Accessories',
+    general: 'Products',
+  };
+
+  const categoryName = categoryNames[classification.category] || 'Products';
+
+  switch (classification.type) {
+    case 'product':
+      return `Dyson ${categoryName} - ${query.slice(0, 50)}`;
+    case 'comparison':
+      return `Compare Dyson ${categoryName}`;
+    case 'support':
+      return `Dyson Support - ${query.slice(0, 50)}`;
+    case 'guide':
+      return `Dyson Guide - ${query.slice(0, 50)}`;
+    default:
+      return `Dyson - ${query.slice(0, 50)}`;
+  }
+}
+
+/**
+ * Generate meta description
+ */
+function generateDescription(query: string, classification: ClassificationResult): string {
+  switch (classification.type) {
+    case 'product':
+      return `Find the perfect Dyson ${classification.category} for your needs. Expert recommendations and comparisons.`;
+    case 'comparison':
+      return `Compare Dyson products side by side. Detailed specs, features, and expert recommendations.`;
+    case 'support':
+      return `Get help with your Dyson product. Troubleshooting guides, tips, and support contact information.`;
+    case 'guide':
+      return `Expert tips and guides for getting the most out of your Dyson products.`;
+    default:
+      return `Discover Dyson's innovative technology and find the right product for you.`;
+  }
+}
+
+/**
+ * Generate URL slug
+ */
+function generateSlug(query: string): string {
+  return query
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .slice(0, 50)
+    .replace(/-+$/, '');
+}

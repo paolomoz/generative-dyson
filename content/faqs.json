@@ -1,0 +1,112 @@
+{
+  "faqs": [
+    {
+      "id": 1,
+      "question": "How long does the battery last on a cordless Dyson vacuum?",
+      "answer": "Battery runtime varies by model and power mode. The V15 Detect offers up to 60 minutes in Eco mode, while the Gen5detect provides up to 70 minutes. Runtime decreases in Boost mode for intensive cleaning. You can extend cleaning time with a spare click-in battery.",
+      "category": "product",
+      "subcategory": "battery",
+      "topic_tags": "battery,runtime,charging,cordless",
+      "products_related": ["V15-DETECT-ABSOLUTE", "GEN5-DETECT-ABSOLUTE", "V12-DETECT-SLIM", "V8-ABSOLUTE"]
+    },
+    {
+      "id": 2,
+      "question": "How often should I wash my Dyson filter?",
+      "answer": "Wash your filter at least once a month under cold running water. Gently squeeze out excess water and leave to dry completely for at least 24 hours before refitting. Never put the filter in a dishwasher or washing machine, and don't use detergent.",
+      "category": "maintenance",
+      "subcategory": "filter",
+      "topic_tags": "filter,maintenance,cleaning,wash",
+      "products_related": ["V15-DETECT-ABSOLUTE", "GEN5-DETECT-ABSOLUTE", "V12-DETECT-SLIM", "V8-ABSOLUTE"]
+    },
+    {
+      "id": 3,
+      "question": "My Dyson vacuum is pulsing on and off. What should I do?",
+      "answer": "Pulsing usually indicates a blockage or that the bin needs emptying. First, empty the bin completely. Then check for blockages in the wand, cleaner head, and inlet. Remove any debris. Also ensure the filter is clean and completely dry. If pulsing continues, the battery may need charging.",
+      "category": "troubleshooting",
+      "subcategory": "power",
+      "topic_tags": "pulsing,blockage,troubleshooting,power",
+      "products_related": ["V15-DETECT-ABSOLUTE", "GEN5-DETECT-ABSOLUTE", "V12-DETECT-SLIM", "V8-ABSOLUTE"]
+    },
+    {
+      "id": 4,
+      "question": "What is the Dyson warranty period?",
+      "answer": "Dyson offers a 2-year warranty on most products when purchased directly from Dyson or authorized retailers. Some products like Lightcycle lighting have extended 5-year warranties. Register your product online to activate warranty coverage and receive software updates.",
+      "category": "warranty",
+      "subcategory": "coverage",
+      "topic_tags": "warranty,guarantee,coverage,registration",
+      "products_related": []
+    },
+    {
+      "id": 5,
+      "question": "Which Dyson vacuum is best for pet hair?",
+      "answer": "For pet owners, we recommend the V15 Detect Complete or Gen5detect with the Hair Screw tool. The anti-tangle technology prevents hair from wrapping around the brush bar, and the powerful suction removes embedded pet hair from carpets and upholstery. HEPA filtration captures pet allergens.",
+      "category": "product",
+      "subcategory": "recommendation",
+      "topic_tags": "pet,pet-hair,recommendation,allergy",
+      "products_related": ["V15-DETECT-COMPLETE", "GEN5-DETECT-ABSOLUTE"]
+    },
+    {
+      "id": 6,
+      "question": "How does laser dust detection work?",
+      "answer": "The laser dust detection system uses a precisely angled green laser in the Fluffy cleaner head to illuminate microscopic dust particles invisible to the naked eye. The piezo sensor then measures and categorizes particles by size, displaying real-time counts on the LCD screen so you know when the floor is truly clean.",
+      "category": "technology",
+      "subcategory": "features",
+      "topic_tags": "laser,detection,technology,dust",
+      "products_related": ["V15-DETECT-ABSOLUTE", "V15-DETECT-COMPLETE", "V12-DETECT-SLIM", "GEN5-DETECT-ABSOLUTE"]
+    },
+    {
+      "id": 7,
+      "question": "Can I use my Dyson vacuum on hardwood floors?",
+      "answer": "Yes, Dyson cordless vacuums are excellent for hardwood floors. Use the Fluffy or Laser Slim Fluffy cleaner head, which has soft woven nylon that won't scratch delicate surfaces. The laser detection helps you see fine dust on hard floors. Auto mode adjusts suction automatically.",
+      "category": "product",
+      "subcategory": "usage",
+      "topic_tags": "hardwood,floors,fluffy,usage",
+      "products_related": ["V15-DETECT-ABSOLUTE", "V12-DETECT-SLIM", "V8-ABSOLUTE"]
+    },
+    {
+      "id": 8,
+      "question": "How do I empty the bin on my Dyson vacuum?",
+      "answer": "Hold your vacuum over a bin and pull the red bin release lever to open the base. Dirt will drop out. For a deeper clean, slide the shroud down to clear any debris from the mesh. Never wash the bin or cyclone assembly - just wipe with a dry cloth.",
+      "category": "maintenance",
+      "subcategory": "cleaning",
+      "topic_tags": "bin,empty,cleaning,maintenance",
+      "products_related": ["V15-DETECT-ABSOLUTE", "GEN5-DETECT-ABSOLUTE", "V12-DETECT-SLIM", "V8-ABSOLUTE"]
+    },
+    {
+      "id": 9,
+      "question": "Does the Dyson air purifier remove viruses?",
+      "answer": "Dyson purifiers with HEPA H13 filtration capture 99.97% of particles as small as 0.3 microns, including some bacteria and viruses. The fully sealed system ensures captured pollutants stay trapped. However, no air purifier can guarantee complete virus removal from a space.",
+      "category": "product",
+      "subcategory": "features",
+      "topic_tags": "purifier,hepa,virus,filtration,health",
+      "products_related": ["PURIFIER-HOT-COOL", "PURIFIER-BIG-QUIET"]
+    },
+    {
+      "id": 10,
+      "question": "Will the Dyson Airwrap damage my hair?",
+      "answer": "The Airwrap uses the Coanda effect to style hair with air, not extreme heat. This significantly reduces heat damage compared to traditional styling tools. The intelligent heat control measures airflow temperature over 40 times per second to prevent extreme heat damage.",
+      "category": "product",
+      "subcategory": "safety",
+      "topic_tags": "airwrap,heat,damage,hair,safety",
+      "products_related": ["AIRWRAP-COMPLETE"]
+    },
+    {
+      "id": 11,
+      "question": "How do I contact Dyson customer support?",
+      "answer": "You can reach Dyson support by phone at 0800 298 0298 (UK), available Monday-Friday 8am-8pm and Saturday-Sunday 9am-6pm. You can also use live chat on the Dyson website, message via WhatsApp, or visit the support hub at dyson.co.uk/support for self-service options.",
+      "category": "support",
+      "subcategory": "contact",
+      "topic_tags": "support,contact,phone,help",
+      "products_related": []
+    },
+    {
+      "id": 12,
+      "question": "What's the difference between V15 and Gen5detect?",
+      "answer": "The Gen5detect is Dyson's most powerful cordless vacuum with 262 AW of suction (vs 230 AW for V15). It detects particles down to 0.1 microns (vs 10 microns for V15) and offers up to 70 minutes runtime (vs 60 minutes). Both feature laser dust detection and HEPA filtration.",
+      "category": "product",
+      "subcategory": "comparison",
+      "topic_tags": "comparison,v15,gen5,difference",
+      "products_related": ["V15-DETECT-ABSOLUTE", "GEN5-DETECT-ABSOLUTE"]
+    }
+  ]
+}

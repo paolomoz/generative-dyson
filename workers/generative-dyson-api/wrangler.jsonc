@@ -1,0 +1,71 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "generative-dyson-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2024-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // R2 Bucket for generated images
+  "r2_buckets": [
+    {
+      "binding": "IMAGES",
+      "bucket_name": "generative-dyson-images"
+    }
+  ],
+
+  // KV Namespaces
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      "id": "a619a450daf442bcb6d68dcfb5492a2e"
+    },
+    {
+      "binding": "ANALYTICS",
+      "id": "c189f79d516f4ccfafd1187e9a7de703"
+    }
+  ],
+
+  // Vectorize Index for RAG
+  "vectorize": [
+    {
+      "binding": "VECTORIZE",
+      "index_name": "generative-dyson-rag"
+    }
+  ],
+
+  // D1 Database
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "generative-dyson-db",
+      "database_id": "a3b45586-7782-4fa4-9b36-25d95bbd7014"
+    }
+  ],
+
+  // Workers AI
+  "ai": {
+    "binding": "AI"
+  },
+
+  // Environment variables (secrets should be set via wrangler secret)
+  "vars": {
+    "DA_ORG": "ffroese",
+    "DA_REPO": "generative-dyson"
+  },
+
+  // Development settings
+  "dev": {
+    "port": 8787,
+    "local_protocol": "http"
+  },
+
+  // Production environment overrides
+  "env": {
+    "production": {
+      "vars": {
+        "DA_ORG": "ffroese",
+        "DA_REPO": "generative-dyson"
+      }
+    }
+  }
+}

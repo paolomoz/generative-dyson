@@ -11,45 +11,102 @@
  */
 
 :root {
-  /* colors */
-  --background-color: white;
-  --light-color: #f8f8f8;
-  --dark-color: #505050;
-  --text-color: #131313;
-  --link-color: #3b63fb;
-  --link-hover-color: #1d3ecf;
+  /* Dyson Brand Colors - Extracted from dyson.co.uk */
+  --color-black: #000;
+  --color-white: #fff;
+  --color-gray-dark: #333;
+  --color-gray-medium: #555;
+  --color-gray-light: #999;
+  --color-gray-lighter: #f5f5f5;
+  --color-green-cta: #79b928;
+  --color-green-cta-hover: #6aa321;
+  --color-blue-accent: #06c;
+  --color-blue-accent-hover: #0052a3;
 
-  /* fonts */
-  --body-font-family: roboto, roboto-fallback, sans-serif;
-  --heading-font-family: roboto-condensed, roboto-condensed-fallback, sans-serif;
+  /* Semantic Color Mapping */
+  --background-color: var(--color-white);
+  --light-color: var(--color-gray-lighter);
+  --dark-color: var(--color-black);
+  --text-color: var(--color-gray-dark);
+  --text-color-light: var(--color-gray-light);
+  --link-color: var(--color-gray-dark);
+  --link-hover-color: var(--color-black);
 
-  /* body sizes */
-  --body-font-size-m: 22px;
-  --body-font-size-s: 19px;
-  --body-font-size-xs: 17px;
+  /* CTA Colors */
+  --cta-primary-bg: var(--color-green-cta);
+  --cta-primary-bg-hover: var(--color-green-cta-hover);
+  --cta-primary-text: var(--color-black);
+  --cta-secondary-bg: transparent;
+  --cta-secondary-border: var(--color-black);
+  --cta-secondary-text: var(--color-black);
 
-  /* heading sizes */
-  --heading-font-size-xxl: 55px;
-  --heading-font-size-xl: 44px;
-  --heading-font-size-l: 34px;
-  --heading-font-size-m: 27px;
-  --heading-font-size-s: 24px;
-  --heading-font-size-xs: 22px;
+  /* Accent Colors */
+  --accent-color: var(--color-blue-accent);
+  --accent-color-hover: var(--color-blue-accent-hover);
 
-  /* nav height */
-  --nav-height: 64px;
+  /* fonts - Dyson uses DysonFutura, we use Inter as a modern alternative */
+  --body-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --heading-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* body sizes - Dyson uses 16px base */
+  --body-font-size-m: 16px;
+  --body-font-size-s: 14px;
+  --body-font-size-xs: 12px;
+  --body-font-size-l: 18px;
+  --body-font-size-xl: 20px;
+
+  /* heading sizes - Extracted from Dyson */
+  --heading-font-size-xxl: 48px;
+  --heading-font-size-xl: 36px;
+  --heading-font-size-l: 28px;
+  --heading-font-size-m: 24px;
+  --heading-font-size-s: 20px;
+  --heading-font-size-xs: 18px;
+
+  /* Font weights - Dyson uses light headings */
+  --font-weight-light: 300;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+
+  /* Line heights */
+  --line-height-tight: 1.2;
+  --line-height-normal: 1.5;
+  --line-height-relaxed: 1.6;
+
+  /* Spacing scale */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-2xl: 48px;
+  --spacing-3xl: 64px;
+  --spacing-4xl: 80px;
+
+  /* nav height - Dyson uses taller nav */
+  --nav-height: 72px;
+
+  /* Border radius - Dyson uses sharp corners */
+  --border-radius-none: 0;
+  --border-radius-sm: 2px;
+  --border-radius-md: 4px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 5%);
+  --shadow-md: 0 4px 6px rgb(0 0 0 / 10%);
+  --shadow-lg: 0 10px 20px rgb(0 0 0 / 15%);
+
+  /* Content width */
+  --content-max-width: 1440px;
+  --content-width: 1200px;
 }
 
 /* fallback fonts */
 @font-face {
-  font-family: roboto-condensed-fallback;
-  size-adjust: 88.82%;
-  src: local('Arial');
-}
-
-@font-face {
-  font-family: roboto-fallback;
-  size-adjust: 99.529%;
+  font-family: 'Inter-fallback';
+  size-adjust: 107%;
+  ascent-override: 90%;
   src: local('Arial');
 }
 
@@ -88,6 +145,16 @@ header {
   height: var(--nav-height);
 }
 
+main {
+  padding-top: var(--nav-height);
+}
+
+/* Full-width dark sections should start from top */
+main > .section.dark.full-width:first-child {
+  margin-top: calc(-1 * var(--nav-height));
+  padding-top: var(--nav-height);
+}
+
 header .header,
 footer .footer {
   visibility: hidden;
@@ -107,17 +174,41 @@ h6 {
   margin-top: 0.8em;
   margin-bottom: 0.25em;
   font-family: var(--heading-font-family);
-  font-weight: 600;
-  line-height: 1.25;
+  font-weight: var(--font-weight-light);
+  line-height: var(--line-height-tight);
   scroll-margin: 40px;
+  color: var(--text-color);
 }
 
-h1 { font-size: var(--heading-font-size-xxl); }
-h2 { font-size: var(--heading-font-size-xl); }
-h3 { font-size: var(--heading-font-size-l); }
-h4 { font-size: var(--heading-font-size-m); }
-h5 { font-size: var(--heading-font-size-s); }
-h6 { font-size: var(--heading-font-size-xs); }
+h1 {
+  font-size: var(--heading-font-size-xxl);
+  font-weight: var(--font-weight-light);
+}
+
+h2 {
+  font-size: var(--heading-font-size-xl);
+  font-weight: var(--font-weight-light);
+}
+
+h3 {
+  font-size: var(--heading-font-size-l);
+  font-weight: var(--font-weight-medium);
+}
+
+h4 {
+  font-size: var(--heading-font-size-m);
+  font-weight: var(--font-weight-medium);
+}
+
+h5 {
+  font-size: var(--heading-font-size-s);
+  font-weight: var(--font-weight-medium);
+}
+
+h6 {
+  font-size: var(--heading-font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
 
 p,
 dl,
@@ -165,49 +256,74 @@ a:hover {
   text-decoration: underline;
 }
 
-/* buttons */
+/* buttons - Dyson style: green CTA, sharp corners */
 a.button:any-link,
 button {
   box-sizing: border-box;
   display: inline-block;
   max-width: 100%;
   margin: 12px 0;
-  border: 2px solid transparent;
-  border-radius: 2.4em;
-  padding: 0.5em 1.2em;
+  border: none;
+  border-radius: var(--border-radius-none);
+  padding: 20px 24px;
   font-family: var(--body-font-family);
   font-style: normal;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
+  font-size: var(--body-font-size-m);
   line-height: 1.25;
   text-align: center;
   text-decoration: none;
-  background-color: var(--link-color);
-  color: var(--background-color);
+  background-color: var(--cta-primary-bg);
+  color: var(--cta-primary-text);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: background-color 0.2s ease;
 }
 
 a.button:hover,
 a.button:focus,
 button:hover,
 button:focus {
-  background-color: var(--link-hover-color);
+  background-color: var(--cta-primary-bg-hover);
   cursor: pointer;
+  text-decoration: none;
 }
 
 button:disabled,
 button:disabled:hover {
   background-color: var(--light-color);
+  color: var(--text-color-light);
   cursor: unset;
 }
 
+/* Secondary button - outlined style */
 a.button.secondary,
 button.secondary {
-  background-color: unset;
-  border: 2px solid currentcolor;
-  color: var(--text-color);
+  background-color: var(--cta-secondary-bg);
+  border: 2px solid var(--cta-secondary-border);
+  color: var(--cta-secondary-text);
+}
+
+a.button.secondary:hover,
+a.button.secondary:focus,
+button.secondary:hover,
+button.secondary:focus {
+  background-color: var(--color-black);
+  color: var(--color-white);
+}
+
+/* Dark theme buttons (for dark backgrounds) */
+.dark a.button:any-link,
+.dark button {
+  background-color: var(--color-white);
+  color: var(--color-black);
+}
+
+.dark a.button:hover,
+.dark button:hover {
+  background-color: var(--color-gray-lighter);
 }
 
 main img {
@@ -254,4 +370,52 @@ main .section.highlight {
   background-color: var(--light-color);
   margin: 0;
   padding: 40px 0;
+}
+
+/* Dark section - Dyson black background style */
+main .section.dark {
+  background-color: var(--color-black);
+  color: var(--color-white);
+  margin: 0;
+  padding: var(--spacing-3xl) 0;
+}
+
+main .section.dark h1,
+main .section.dark h2,
+main .section.dark h3,
+main .section.dark h4,
+main .section.dark h5,
+main .section.dark h6 {
+  color: var(--color-white);
+}
+
+main .section.dark p {
+  color: var(--color-gray-light);
+}
+
+main .section.dark a:any-link {
+  color: var(--color-white);
+}
+
+main .section.dark a:hover {
+  color: var(--color-gray-light);
+}
+
+/* Full-width section for hero */
+main .section.full-width > div {
+  max-width: 100%;
+  padding: 0;
+}
+
+/* Accent section - blue background */
+main .section.accent {
+  background-color: var(--color-blue-accent);
+  color: var(--color-white);
+  margin: 0;
+  padding: var(--spacing-lg) 0;
+}
+
+main .section.accent a:any-link {
+  color: var(--color-white);
+  text-decoration: underline;
 }

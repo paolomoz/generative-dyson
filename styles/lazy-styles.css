@@ -1,1 +1,542 @@
-/* add global styles that can be loaded post LCP here */
+/* Lazy-loaded styles for Generative Dyson */
+
+/* ============================================
+   Generative Loading States
+   ============================================ */
+
+/* Container during generation */
+.generating {
+  position: relative;
+  min-height: 60vh;
+}
+
+.generation-complete {
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0.8; }
+  to { opacity: 1; }
+}
+
+/* ============================================
+   Shimmer Loading Placeholder
+   ============================================ */
+
+.shimmer-placeholder {
+  padding: 40px 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+/* Shimmer animation */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.shimmer-line {
+  background: linear-gradient(
+    90deg,
+    #f0f0f0 25%,
+    #e0e0e0 50%,
+    #f0f0f0 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 4px;
+}
+
+.shimmer-hero {
+  padding: 60px 0;
+  margin-bottom: 40px;
+}
+
+.shimmer-title {
+  height: 48px;
+  width: 60%;
+  margin-bottom: 16px;
+}
+
+.shimmer-subtitle {
+  height: 24px;
+  width: 40%;
+}
+
+.shimmer-content {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+  margin-bottom: 40px;
+}
+
+.shimmer-card {
+  height: 300px;
+  background: linear-gradient(
+    90deg,
+    #f0f0f0 25%,
+    #e0e0e0 50%,
+    #f0f0f0 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 4px;
+}
+
+.shimmer-message {
+  text-align: center;
+  color: var(--text-color-light, #999);
+  font-size: 16px;
+  margin-top: 40px;
+}
+
+/* ============================================
+   Publish Bar
+   ============================================ */
+
+.publish-bar {
+  position: sticky;
+  top: var(--nav-height, 72px);
+  z-index: 100;
+  background: var(--color-black, #000);
+  color: var(--color-white, #fff);
+  padding: 16px 24px;
+  margin-bottom: 24px;
+}
+
+.publish-bar-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.publish-status {
+  font-size: 14px;
+}
+
+.publish-status a {
+  color: var(--cta-primary-bg, #79b928);
+  text-decoration: underline;
+}
+
+.publish-status a:hover {
+  color: var(--cta-primary-bg-hover, #6aa321);
+}
+
+.publish-btn {
+  background: var(--cta-primary-bg, #79b928);
+  color: var(--color-black, #000);
+  border: none;
+  padding: 12px 24px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.publish-btn:hover:not(:disabled) {
+  background: var(--cta-primary-bg-hover, #6aa321);
+}
+
+.publish-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.publish-btn.published {
+  background: var(--color-gray-light, #999);
+}
+
+/* ============================================
+   Image Loading States
+   ============================================ */
+
+.image-loading {
+  background: linear-gradient(
+    90deg,
+    #f0f0f0 25%,
+    #e0e0e0 50%,
+    #f0f0f0 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  min-height: 200px;
+}
+
+.image-loaded {
+  animation: imageReveal 0.4s ease;
+}
+
+@keyframes imageReveal {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.image-error {
+  background: var(--light-color, #f5f5f5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+}
+
+.image-error::after {
+  content: 'Image unavailable';
+  color: var(--text-color-light, #999);
+  font-size: 14px;
+}
+
+/* ============================================
+   Generation Error & Reconnect UI
+   ============================================ */
+
+.generation-error {
+  text-align: center;
+  padding: 60px 24px;
+  background: var(--light-color, #f5f5f5);
+  border-radius: 8px;
+  margin: 40px auto;
+  max-width: 600px;
+}
+
+.generation-error h2 {
+  margin-top: 0;
+  color: var(--text-color, #333);
+}
+
+.generation-error p {
+  color: var(--text-color-light, #999);
+  margin-bottom: 24px;
+}
+
+.generation-error .retry-btn,
+.generation-error .cancel-btn {
+  margin: 8px;
+  padding: 14px 28px;
+}
+
+.generation-error .retry-btn {
+  background: var(--cta-primary-bg, #79b928);
+  color: var(--color-black, #000);
+}
+
+.generation-error .cancel-btn {
+  background: transparent;
+  border: 2px solid var(--color-black, #000);
+  color: var(--color-black, #000);
+}
+
+/* ============================================
+   Query Form & Search Suggestions
+   ============================================ */
+
+.query-form {
+  max-width: 700px;
+  margin: 0 auto;
+  position: relative;
+}
+
+.query-form input[type="text"] {
+  width: 100%;
+  padding: 20px 24px;
+  font-size: 18px;
+  border: 2px solid var(--color-gray-light, #999);
+  border-radius: 0;
+  background: var(--background-color, #fff);
+  color: var(--text-color, #333);
+  transition: border-color 0.2s ease;
+}
+
+.query-form input[type="text"]:focus {
+  outline: none;
+  border-color: var(--color-black, #000);
+}
+
+.query-form input[type="text"]::placeholder {
+  color: var(--text-color-light, #999);
+}
+
+.query-form button[type="submit"] {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  bottom: 4px;
+  padding: 0 32px;
+  font-size: 16px;
+}
+
+/* Search suggestions dropdown */
+.search-suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: var(--background-color, #fff);
+  border: 1px solid var(--color-gray-light, #999);
+  border-top: none;
+  box-shadow: var(--shadow-lg, 0 10px 20px rgb(0 0 0 / 15%));
+  z-index: 50;
+  display: none;
+}
+
+.search-suggestions.visible {
+  display: block;
+}
+
+.suggestion-item {
+  display: block;
+  width: 100%;
+  padding: 14px 24px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--light-color, #f5f5f5);
+  cursor: pointer;
+  font-size: 15px;
+  color: var(--text-color, #333);
+  transition: background-color 0.1s ease;
+}
+
+.suggestion-item:last-child {
+  border-bottom: none;
+}
+
+.suggestion-item:hover {
+  background: var(--light-color, #f5f5f5);
+}
+
+/* ============================================
+   Generated Content Container
+   ============================================ */
+
+.generated-content {
+  min-height: 400px;
+}
+
+.generated-content:empty::before {
+  content: '';
+  display: block;
+  height: 400px;
+  background: var(--light-color, #f5f5f5);
+  border-radius: 4px;
+}
+
+/* ============================================
+   Product Category Pills
+   ============================================ */
+
+.category-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  margin: 32px 0;
+}
+
+.category-pill {
+  padding: 10px 20px;
+  background: transparent;
+  border: 1px solid var(--color-gray-light, #999);
+  border-radius: 24px;
+  font-size: 14px;
+  color: var(--text-color, #333);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.category-pill:hover,
+.category-pill.active {
+  background: var(--color-black, #000);
+  border-color: var(--color-black, #000);
+  color: var(--color-white, #fff);
+}
+
+/* ============================================
+   Feature Tags
+   ============================================ */
+
+.feature-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feature-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  background: var(--light-color, #f5f5f5);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text-color, #333);
+}
+
+.feature-tag svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ============================================
+   Price Display
+   ============================================ */
+
+.price-display {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.price-current {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text-color, #333);
+}
+
+.price-original {
+  font-size: 18px;
+  color: var(--text-color-light, #999);
+  text-decoration: line-through;
+}
+
+.price-savings {
+  font-size: 14px;
+  color: var(--cta-primary-bg, #79b928);
+  font-weight: 500;
+}
+
+/* ============================================
+   Spec Table (inline)
+   ============================================ */
+
+.spec-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.spec-table tr {
+  border-bottom: 1px solid var(--light-color, #f5f5f5);
+}
+
+.spec-table tr:last-child {
+  border-bottom: none;
+}
+
+.spec-table th,
+.spec-table td {
+  padding: 12px 0;
+  text-align: left;
+  font-size: 15px;
+}
+
+.spec-table th {
+  font-weight: 500;
+  color: var(--text-color-light, #999);
+  width: 40%;
+}
+
+.spec-table td {
+  color: var(--text-color, #333);
+}
+
+/* ============================================
+   Dyson Badge/Label
+   ============================================ */
+
+.dyson-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  background: var(--color-black, #000);
+  color: var(--color-white, #fff);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.dyson-badge.new {
+  background: var(--cta-primary-bg, #79b928);
+  color: var(--color-black, #000);
+}
+
+.dyson-badge.sale {
+  background: #c00;
+  color: var(--color-white, #fff);
+}
+
+.dyson-badge.bestseller {
+  background: var(--color-blue-accent, #06c);
+  color: var(--color-white, #fff);
+}
+
+/* ============================================
+   Mobile Responsive Adjustments
+   ============================================ */
+
+@media (width < 768px) {
+  .shimmer-placeholder {
+    padding: 24px 16px;
+  }
+
+  .shimmer-hero {
+    padding: 40px 0;
+  }
+
+  .shimmer-title {
+    height: 36px;
+    width: 80%;
+  }
+
+  .shimmer-subtitle {
+    height: 20px;
+    width: 60%;
+  }
+
+  .publish-bar-content {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .query-form input[type="text"] {
+    padding: 16px;
+    font-size: 16px;
+  }
+
+  .query-form button[type="submit"] {
+    position: static;
+    width: 100%;
+    margin-top: 12px;
+    padding: 16px;
+  }
+
+  .category-pills {
+    gap: 8px;
+  }
+
+  .category-pill {
+    padding: 8px 16px;
+    font-size: 13px;
+  }
+
+  .price-current {
+    font-size: 24px;
+  }
+
+  .price-original {
+    font-size: 16px;
+  }
+}

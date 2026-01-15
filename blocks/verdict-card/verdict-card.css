@@ -1,0 +1,227 @@
+/* Verdict Card Block - Dyson Styling */
+
+.verdict-card {
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.verdict-card-inner {
+  background: linear-gradient(135deg, #000 0%, #1a1a1a 100%);
+  color: #fff;
+  border-radius: 8px;
+  padding: 40px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Decorative accent */
+.verdict-card-inner::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #a855f7 0%, #3b82f6 50%, #10b981 100%);
+}
+
+/* Header */
+.verdict-header {
+  margin-bottom: 24px;
+}
+
+.verdict-badge {
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+
+.verdict-title {
+  font-family: var(--heading-font-family, 'Dyson Futura Bold', sans-serif);
+  font-size: 28px;
+  font-weight: 700;
+  margin: 0;
+  line-height: 1.2;
+}
+
+/* Product highlight */
+.verdict-product {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 24px;
+}
+
+.verdict-product-image {
+  flex-shrink: 0;
+  width: 120px;
+  height: 120px;
+  background: #fff;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.verdict-product-image img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.verdict-product-info {
+  flex: 1;
+}
+
+.verdict-product-info h4 {
+  font-family: var(--heading-font-family, 'Dyson Futura Bold', sans-serif);
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+
+.verdict-product-info p {
+  margin: 0;
+  color: #ccc;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Content */
+.verdict-content {
+  font-size: 16px;
+  line-height: 1.7;
+  color: #e0e0e0;
+}
+
+.verdict-content p {
+  margin: 0 0 16px;
+}
+
+.verdict-content p:last-child {
+  margin-bottom: 0;
+}
+
+.verdict-content ul {
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
+
+.verdict-content li {
+  margin-bottom: 8px;
+}
+
+.verdict-content strong {
+  color: #fff;
+}
+
+/* CTA Button */
+.verdict-cta {
+  margin-top: 32px;
+}
+
+.verdict-button {
+  display: inline-block;
+  padding: 16px 32px;
+  background: #fff;
+  color: #000;
+  text-decoration: none;
+  font-family: var(--body-font-family, 'Dyson Futura Book', sans-serif);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+}
+
+.verdict-button:hover {
+  background: #f0f0f0;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.verdict-button:focus {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+/* Variants */
+.verdict-card.light .verdict-card-inner {
+  background: #f8f8f8;
+  color: #000;
+}
+
+.verdict-card.light .verdict-badge {
+  background: rgba(0, 0, 0, 0.08);
+  color: #000;
+}
+
+.verdict-card.light .verdict-product {
+  background: #fff;
+  border: 1px solid #e0e0e0;
+}
+
+.verdict-card.light .verdict-content {
+  color: #444;
+}
+
+.verdict-card.light .verdict-button {
+  background: #000;
+  color: #fff;
+}
+
+.verdict-card.light .verdict-button:hover {
+  background: #333;
+}
+
+/* Purple accent variant */
+.verdict-card.purple .verdict-card-inner::before {
+  background: linear-gradient(90deg, #8b5cf6 0%, #a855f7 100%);
+}
+
+/* Green accent variant */
+.verdict-card.green .verdict-card-inner::before {
+  background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+}
+
+/* Mobile adjustments */
+@media (width < 768px) {
+  .verdict-card-inner {
+    padding: 28px 24px;
+  }
+
+  .verdict-title {
+    font-size: 22px;
+  }
+
+  .verdict-product {
+    flex-direction: column;
+    text-align: center;
+    gap: 16px;
+  }
+
+  .verdict-product-image {
+    width: 100px;
+    height: 100px;
+  }
+
+  .verdict-content {
+    font-size: 15px;
+  }
+
+  .verdict-button {
+    display: block;
+    text-align: center;
+    padding: 14px 24px;
+  }
+}

@@ -1,0 +1,171 @@
+/* Video Block - Dyson Styling */
+
+.video {
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+.video-container {
+  position: relative;
+  width: 100%;
+  padding-bottom: 56.25%; /* 16:9 aspect ratio */
+  background: #000;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+/* Iframe embed */
+.video-iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+/* Native video */
+.video-native {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+/* Placeholder/thumbnail */
+.video-placeholder {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-size: cover;
+  background-position: center;
+  background-color: #1a1a1a;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s ease;
+}
+
+.video-placeholder::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.3);
+  transition: background 0.2s ease;
+}
+
+.video-placeholder:hover::before {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+/* Play button */
+.video-play-button {
+  position: relative;
+  z-index: 1;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.video-play-button:hover {
+  transform: scale(1.1);
+}
+
+.video-play-button:focus {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.video-play-button .play-bg {
+  transition: fill-opacity 0.2s ease;
+}
+
+.video-placeholder:hover .play-bg {
+  fill: #c00;
+  fill-opacity: 1;
+}
+
+/* Error state */
+.video-error {
+  color: #fff;
+  text-align: center;
+  padding: 40px;
+  background: #1a1a1a;
+  border-radius: 4px;
+}
+
+/* Variants */
+.video.full-width {
+  max-width: none;
+}
+
+.video.full-width .video-container {
+  border-radius: 0;
+}
+
+.video.square .video-container {
+  padding-bottom: 100%; /* 1:1 aspect ratio */
+}
+
+.video.portrait .video-container {
+  padding-bottom: 177.78%; /* 9:16 aspect ratio */
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+/* With caption */
+.video.with-caption .video-container {
+  border-radius: 4px 4px 0 0;
+}
+
+.video-caption {
+  background: #f8f8f8;
+  padding: 16px 20px;
+  font-size: 14px;
+  color: #444;
+  border-radius: 0 0 4px 4px;
+  border: 1px solid #e0e0e0;
+  border-top: none;
+}
+
+/* Dark variant */
+.video.dark {
+  background: var(--dark-color, #000);
+  padding: 40px;
+}
+
+.video.dark .video-caption {
+  background: #111;
+  color: #999;
+  border-color: #333;
+}
+
+/* Mobile adjustments */
+@media (width < 768px) {
+  .video {
+    padding: 0 16px;
+  }
+
+  .video.full-width {
+    padding: 0;
+  }
+
+  .video-play-button svg {
+    width: 48px;
+    height: 34px;
+  }
+
+  .video-caption {
+    padding: 12px 16px;
+    font-size: 13px;
+  }
+}
