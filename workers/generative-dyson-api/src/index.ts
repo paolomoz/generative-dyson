@@ -17,11 +17,14 @@ export interface Env extends DAEnv {
   AI: Ai;
   DB: D1Database;
   ANTHROPIC_API_KEY: string;
+  CEREBRAS_API_KEY?: string;
   GOOGLE_AI_API_KEY: string;
   GOOGLE_SERVICE_ACCOUNT_JSON: string;
   OPENAI_API_KEY: string;
   VERTEX_PROJECT_ID: string;
   VERTEX_LOCATION: string;
+  MODEL_PRESET?: string;
+  DEBUG?: string;
 }
 
 export default {
@@ -94,6 +97,7 @@ async function handleStream(request: Request, env: Env, ctx: ExecutionContext): 
   const url = new URL(request.url);
   const query = url.searchParams.get('query') || '';
   const sessionId = url.searchParams.get('sessionId') || null;
+  const preset = url.searchParams.get('preset') || env.MODEL_PRESET || 'production';
 
   if (!query) {
     return new Response(JSON.stringify({ error: 'Query parameter required' }), {
@@ -108,6 +112,11 @@ async function handleStream(request: Request, env: Env, ctx: ExecutionContext): 
       status: 500,
       headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
     });
+  }
+
+  // Cerebras API key is optional - fallback to Anthropic if not configured
+  if (!env.CEREBRAS_API_KEY && env.DEBUG === 'true') {
+    console.warn('[API] CEREBRAS_API_KEY not configured, will use Anthropic fallback');
   }
 
   if (!env.GOOGLE_AI_API_KEY) {
@@ -142,7 +151,7 @@ async function handleStream(request: Request, env: Env, ctx: ExecutionContext): 
   // Start generation in background
   ctx.waitUntil((async () => {
     try {
-      await runPipeline(query, env, stream, { session });
+      await runPipeline(query, env, stream, { session, preset });
     } catch (error) {
       console.error('Pipeline error:', error);
       await stream.write({

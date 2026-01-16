@@ -4,8 +4,8 @@
  * Includes analytics tracking for self-improvement system
  */
 
-const API_BASE = 'https://generative-dyson-api.ffroese.workers.dev';
-const ANALYTICS_BASE = 'https://generative-dyson-analytics.ffroese.workers.dev';
+const API_BASE = 'https://generative-dyson-api.paolo-moz.workers.dev';
+const ANALYTICS_BASE = 'https://generative-dyson-analytics.paolo-moz.workers.dev';
 
 // Reconnection settings
 const MAX_RETRIES = 3;
@@ -23,6 +23,7 @@ export async function generatePage(query, container, options = {}) {
     onComplete = () => {},
     onError = () => {},
     sessionId = getOrCreateSessionId(),
+    preset = getPresetFromUrl() || 'production',
   } = options;
 
   // Generation state for resume capability
@@ -50,6 +51,7 @@ export async function generatePage(query, container, options = {}) {
     onComplete,
     onError,
     sessionId,
+    preset,
   });
 }
 
@@ -57,7 +59,7 @@ export async function generatePage(query, container, options = {}) {
  * Connect to SSE stream with automatic retry on failure
  */
 async function connectWithRetry(query, container, shimmer, state, callbacks) {
-  const { onProgress, onBlock, onImageReady, onComplete, onError, sessionId } = callbacks;
+  const { onProgress, onBlock, onImageReady, onComplete, onError, sessionId, preset } = callbacks;
 
   while (state.retryCount <= MAX_RETRIES && !state.completed) {
     try {
@@ -100,12 +102,15 @@ async function connectWithRetry(query, container, shimmer, state, callbacks) {
  * Connect to SSE stream and process events
  */
 async function connectAndStream(query, container, shimmer, state, callbacks) {
-  const { onProgress, onBlock, onImageReady, onComplete, onError, sessionId } = callbacks;
+  const { onProgress, onBlock, onImageReady, onComplete, onError, sessionId, preset } = callbacks;
 
   // Build URL with resume parameters
   const url = new URL(`${API_BASE}/api/stream`);
   url.searchParams.set('query', query);
   url.searchParams.set('sessionId', sessionId);
+  if (preset) {
+    url.searchParams.set('preset', preset);
+  }
 
   // If resuming, send last event index
   if (state.lastEventIndex > 0) {
@@ -227,6 +232,14 @@ function showReconnectUI(container, query, callbacks) {
   });
 
   container.appendChild(errorDiv);
+}
+
+/**
+ * Get preset from URL query parameter
+ */
+function getPresetFromUrl() {
+  const urlParams = new URLSearchParams(window.location.search);
+  return urlParams.get('preset');
 }
 
 /**

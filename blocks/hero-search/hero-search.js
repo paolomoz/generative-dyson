@@ -34,23 +34,15 @@ export default function decorate(block) {
             <input
               type="text"
               name="query"
-              placeholder="${isDark ? 'What are you looking for?' : "What are you looking for? Try 'best vacuum for pet hair' or 'compare V15 vs Gen5'"}"
+              placeholder="What are you looking for?"
               aria-label="Search query"
               required
             >
-            ${!isDark ? `
-            <button type="submit" class="search-btn" aria-label="Generate page">
-              <span class="search-icon"></span>
-              <span class="btn-text">Generate</span>
-            </button>
-            ` : ''}
           </div>
           <div class="search-suggestions"></div>
-          ${isDark ? `
           <button type="submit" class="search-btn" aria-label="Find your match">
             <span class="btn-text">Find My Match</span>
           </button>
-          ` : ''}
         </form>
 
         <div class="quick-prompts">
@@ -94,9 +86,16 @@ export default function decorate(block) {
     const query = input.value.trim();
     if (!query) return;
 
-    // Update URL
+    // Get preset from URL (or use default)
+    const urlParams = new URLSearchParams(window.location.search);
+    const preset = urlParams.get('preset') || 'production';
+
+    // Update URL with query and preset
     const url = new URL(window.location.href);
     url.searchParams.set('q', query);
+    if (preset && preset !== 'production') {
+      url.searchParams.set('preset', preset);
+    }
     window.history.pushState({}, '', url);
 
     // Hide hero, show generation
@@ -105,6 +104,7 @@ export default function decorate(block) {
 
     // Generate page
     await generatePage(query, container, {
+      preset,
       onProgress: (data) => {
         console.log('Progress:', data.step, data.message);
       },

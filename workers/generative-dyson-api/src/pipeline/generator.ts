@@ -1,13 +1,20 @@
 /**
  * Content Generator for Dyson
- * Generates content atoms using Claude for Dyson-specific content
+ * Generates content atoms using AI models for Dyson-specific content
+ *
+ * Now supports ModelFactory for Cerebras integration (faster content generation)
  */
 
 import type { ClassificationResult } from './classifier';
 import type { RetrievalContext } from './retriever';
+import { ModelFactory, type Message } from '../ai-clients/model-factory';
+import type { Env as AppEnv } from '../types';
 
 export interface GeneratorEnv {
   ANTHROPIC_API_KEY: string;
+  CEREBRAS_API_KEY?: string;
+  MODEL_PRESET?: string;
+  DEBUG?: string;
 }
 
 export interface ContentAtom {
@@ -81,13 +88,15 @@ COMMON TROUBLESHOOTING:
 
 /**
  * Generate content atoms based on query and retrieved context
+ * Now uses ModelFactory for flexible AI provider selection (Cerebras/Anthropic)
  */
 export async function generateContentAtoms(
   query: string,
   classification: ClassificationResult,
   context: RetrievalContext,
   env: GeneratorEnv,
-  sessionContext?: string
+  sessionContext?: string,
+  preset?: string
 ): Promise<GenerationResult> {
   const { type, category } = classification;
 
@@ -97,45 +106,45 @@ export async function generateContentAtoms(
   // Build the generation prompt
   const prompt = buildGenerationPrompt(query, classification, contextStr, sessionContext);
 
-  // Call Claude API
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': env.ANTHROPIC_API_KEY,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 4096,
-      system: DYSON_SYSTEM_PROMPT + (type === 'support' ? '\n\n' + SUPPORT_CONTEXT : ''),
-      messages: [{ role: 'user', content: prompt }],
-    }),
-  });
+  // Use ModelFactory for AI calls (supports Cerebras for fast content generation)
+  const modelFactory = new ModelFactory(preset || env.MODEL_PRESET || 'production');
+  const systemPrompt = DYSON_SYSTEM_PROMPT + (type === 'support' ? '\n\n' + SUPPORT_CONTEXT : '');
 
-  if (!response.ok) {
-    throw new Error(`Claude API error: ${response.status}`);
+  const messages: Message[] = [
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: prompt },
+  ];
+
+  if (env.DEBUG === 'true') {
+    console.log(`[Generator] Using model preset: ${preset || env.MODEL_PRESET || 'production'}`);
   }
 
-  const result = await response.json() as {
-    content: Array<{ type: string; text?: string }>;
-  };
+  try {
+    const response = await modelFactory.call('content', messages, env as AppEnv);
+    const text = response.content;
 
-  // Parse the response into content atoms
-  const text = result.content.find(c => c.type === 'text')?.text || '';
-  const atoms = parseContentAtoms(text, classification, context);
+    if (env.DEBUG === 'true') {
+      console.log(`[Generator] Model used: ${response.model}, duration: ${response.duration}ms`);
+    }
 
-  // Generate metadata
-  const title = generateTitle(query, classification);
-  const description = generateDescription(query, classification);
-  const slug = generateSlug(query);
+    // Parse the response into content atoms
+    const atoms = parseContentAtoms(text, classification, context);
 
-  return {
-    atoms,
-    title,
-    description,
-    slug,
-  };
+    // Generate metadata
+    const title = generateTitle(query, classification);
+    const description = generateDescription(query, classification);
+    const slug = generateSlug(query);
+
+    return {
+      atoms,
+      title,
+      description,
+      slug,
+    };
+  } catch (error) {
+    console.error('[Generator] Error calling model:', error);
+    throw error;
+  }
 }
 
 /**

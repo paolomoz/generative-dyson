@@ -11,7 +11,108 @@ import {
   loadSection,
   loadSections,
   loadCSS,
+  decorateBlock,
+  loadBlock,
 } from './aem.js';
+
+import { generatePage } from './generative.js';
+
+/**
+ * Check if this is a generation request (has ?q= parameter)
+ */
+function isGenerationRequest() {
+  const params = new URLSearchParams(window.location.search);
+  return params.has('q') || params.has('query');
+}
+
+/**
+ * Render the generation page when ?q= is present
+ */
+async function renderGenerationPage() {
+  const main = document.querySelector('main');
+  if (!main) return;
+
+  const params = new URLSearchParams(window.location.search);
+  const query = params.get('q') || params.get('query');
+  const preset = params.get('preset') || 'production';
+
+  if (!query) return;
+
+  // Replace main content with generation container
+  main.innerHTML = `
+    <div id="generation-content">
+      <div class="generating-header">
+        <form class="header-search-form" autocomplete="off">
+          <input type="text" name="query" value="${query}" placeholder="What are you looking for?" aria-label="Search query">
+          <button type="submit" class="header-search-btn">
+            <span class="search-icon"></span>
+          </button>
+        </form>
+      </div>
+      <div class="generating-query-display">"${query}"</div>
+      <div class="generated-blocks"></div>
+    </div>
+  `;
+
+  const container = main.querySelector('.generated-blocks');
+  const headerForm = main.querySelector('.header-search-form');
+  const headerInput = headerForm.querySelector('input');
+
+  // Handle new searches from header
+  headerForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const newQuery = headerInput.value.trim();
+    if (!newQuery) return;
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('q', newQuery);
+    window.location.href = url.toString();
+  });
+
+  // Start generation
+  await generatePage(query, container, {
+    preset,
+    onProgress: (data) => {
+      console.log('[Dyson] Progress:', data.step, data.message);
+      // Hide query display after first block
+      const queryDisplay = main.querySelector('.generating-query-display');
+      if (queryDisplay && data.step !== 'classification') {
+        queryDisplay.style.display = 'none';
+      }
+    },
+    onBlock: async (data) => {
+      console.log('[Dyson] Block rendered:', data.type);
+      // Decorate and load any new blocks
+      const lastSection = container.lastElementChild;
+      if (lastSection) {
+        const block = lastSection.querySelector('.block, [class*="-wrapper"] > div');
+        if (block && !block.dataset.blockStatus) {
+          decorateBlock(block);
+          await loadBlock(block);
+        }
+      }
+    },
+    onComplete: (data) => {
+      console.log('[Dyson] Generation complete:', data);
+      if (data.title) {
+        document.title = `${data.title} | Dyson`;
+      }
+      // Remove query display
+      const queryDisplay = main.querySelector('.generating-query-display');
+      if (queryDisplay) queryDisplay.remove();
+    },
+    onError: (error) => {
+      console.error('[Dyson] Generation error:', error);
+      container.innerHTML = `
+        <div class="generation-error">
+          <h2>Something went wrong</h2>
+          <p>${error.message || 'Please try again.'}</p>
+          <button class="retry-btn" onclick="location.reload()">Try Again</button>
+        </div>
+      `;
+    },
+  });
+}
 
 /**
  * Builds hero block and prepends to main in a new section.
@@ -144,9 +245,27 @@ function loadDelayed() {
 }
 
 async function loadPage() {
-  await loadEager(document);
-  await loadLazy(document);
-  loadDelayed();
+  // Check if this is a generation request
+  if (isGenerationRequest()) {
+    // Load header/footer first, then render generation page
+    document.documentElement.lang = 'en';
+    decorateTemplateAndTheme();
+    document.body.classList.add('appear', 'generating-mode');
+
+    loadHeader(document.querySelector('header'));
+    loadFooter(document.querySelector('footer'));
+
+    await loadCSS(`${window.hlx.codeBasePath}/styles/lazy-styles.css`);
+    loadFonts();
+
+    await renderGenerationPage();
+    loadDelayed();
+  } else {
+    // Normal page load
+    await loadEager(document);
+    await loadLazy(document);
+    loadDelayed();
+  }
 }
 
 loadPage();

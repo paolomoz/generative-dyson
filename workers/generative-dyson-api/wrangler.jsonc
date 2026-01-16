@@ -50,7 +50,9 @@
   // Environment variables (secrets should be set via wrangler secret)
   "vars": {
     "DA_ORG": "ffroese",
-    "DA_REPO": "generative-dyson"
+    "DA_REPO": "generative-dyson",
+    "MODEL_PRESET": "production",
+    "DEBUG": "false"
   },
 
   // Development settings
@@ -64,7 +66,17 @@
     "production": {
       "vars": {
         "DA_ORG": "ffroese",
-        "DA_REPO": "generative-dyson"
+        "DA_REPO": "generative-dyson",
+        "MODEL_PRESET": "production",
+        "DEBUG": "false"
+      }
+    },
+    "staging": {
+      "vars": {
+        "DA_ORG": "ffroese",
+        "DA_REPO": "generative-dyson",
+        "MODEL_PRESET": "fast",
+        "DEBUG": "true"
       }
     }
   }

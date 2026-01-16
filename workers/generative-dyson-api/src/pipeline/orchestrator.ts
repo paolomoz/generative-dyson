@@ -17,16 +17,20 @@ export interface Env {
   VECTORIZE: VectorizeIndex;
   AI: Ai;
   ANTHROPIC_API_KEY: string;
+  CEREBRAS_API_KEY?: string;
   GOOGLE_AI_API_KEY: string;
   GOOGLE_SERVICE_ACCOUNT_JSON?: string;
   VERTEX_PROJECT_ID?: string;
   VERTEX_LOCATION?: string;
+  MODEL_PRESET?: string;
+  DEBUG?: string;
 }
 
 export interface PipelineOptions {
   session?: Session;
   baseUrl?: string;
   imageBaseUrl?: string;
+  preset?: string;
 }
 
 export interface StreamEvent {
@@ -70,13 +74,20 @@ export async function runPipeline(
     session,
     baseUrl = 'https://main--generative-dyson--ffroese.aem.live',
     imageBaseUrl = 'https://generative-dyson-api.workers.dev',
+    preset = env.MODEL_PRESET || 'production',
   } = options;
+
+  // Log model preset being used
+  if (env.DEBUG === 'true') {
+    console.log(`[Pipeline] Using model preset: ${preset}`);
+    console.log(`[Pipeline] Cerebras API key configured: ${!!env.CEREBRAS_API_KEY}`);
+  }
 
   try {
     // Phase 1: Classification
     await stream.write({
       event: 'progress',
-      data: { step: 'classification', message: 'Analyzing your query...' },
+      data: { step: 'classification', message: 'Analyzing your query...', preset },
     });
 
     const classification = classifyQuery(query);
@@ -127,8 +138,14 @@ export async function runPipeline(
       query,
       classification,
       context,
-      { ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY },
-      sessionContext
+      {
+        ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
+        CEREBRAS_API_KEY: env.CEREBRAS_API_KEY,
+        MODEL_PRESET: env.MODEL_PRESET,
+        DEBUG: env.DEBUG,
+      },
+      sessionContext,
+      preset
     );
 
     await stream.write({
