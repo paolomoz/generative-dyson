@@ -10,6 +10,22 @@ import { config, classifyUrl, isAllowedUrl } from './config.js';
 import fs from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+
+// Get directory of this script for resolving relative paths
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+/**
+ * Resolve a config path relative to the script directory
+ */
+function resolveConfigPath(configPath) {
+  if (path.isAbsolute(configPath)) return configPath;
+  // Config paths are relative to project root, script is in scripts/scrape/
+  // So ./scripts/scrape/extracted should become just ./extracted relative to script
+  const normalized = configPath.replace(/^\.\/scripts\/scrape\//, './');
+  return path.resolve(__dirname, normalized);
+}
 
 /**
  * Generate cache path for sitemap XML
@@ -17,7 +33,8 @@ import crypto from 'crypto';
 function getSitemapCachePath(url) {
   const urlHash = crypto.createHash('md5').update(url).digest('hex').slice(0, 8);
   const safeName = new URL(url).pathname.replace(/[^a-z0-9]/gi, '_').slice(0, 50) || 'sitemap';
-  return path.join(config.output.cacheDir, `sitemap_${safeName}_${urlHash}.xml`);
+  const cacheDir = resolveConfigPath(config.output.cacheDir);
+  return path.join(cacheDir, `sitemap_${safeName}_${urlHash}.xml`);
 }
 
 /**
@@ -317,7 +334,8 @@ export async function crawlLinks(startUrl = config.baseUrl + '/en', maxDepth = 3
  */
 export async function loadState() {
   try {
-    const content = await fs.readFile(config.output.stateFile, 'utf-8');
+    const stateFile = resolveConfigPath(config.output.stateFile);
+    const content = await fs.readFile(stateFile, 'utf-8');
     return JSON.parse(content);
   } catch {
     return null;
@@ -329,8 +347,9 @@ export async function loadState() {
  * @param {Object} state - State to save
  */
 export async function saveState(state) {
-  await fs.mkdir(path.dirname(config.output.stateFile), { recursive: true });
-  await fs.writeFile(config.output.stateFile, JSON.stringify(state, null, 2));
+  const stateFile = resolveConfigPath(config.output.stateFile);
+  await fs.mkdir(path.dirname(stateFile), { recursive: true });
+  await fs.writeFile(stateFile, JSON.stringify(state, null, 2));
 }
 
 /**
@@ -356,34 +375,219 @@ export function buildQueue(urls) {
   // Apply limits per type
   const counts = {};
   const limited = queue.filter(item => {
-    counts[item.type] = (counts[item.type] || 0) + 1;
     const limit = config.limits[`max${item.type.charAt(0).toUpperCase() + item.type.slice(1)}Pages`];
-    return !limit || counts[item.type] <= limit;
+    // If limit is explicitly 0, skip all of this type
+    if (limit === 0) return false;
+    // If no limit defined, allow all
+    if (limit === undefined) return true;
+    // Otherwise apply the limit
+    counts[item.type] = (counts[item.type] || 0) + 1;
+    return counts[item.type] <= limit;
   });
 
   return limited;
 }
 
 /**
- * Main crawler entry point
+ * Generate an HTML review file for discovered URLs
+ * @param {Array} queue - URL queue
+ * @param {Object} typeCounts - Counts by type
+ * @param {string} outputPath - Path to save HTML file
  */
-export async function main() {
+async function generateReviewHtml(queue, typeCounts, outputPath) {
+  const groupedByType = {};
+  for (const item of queue) {
+    if (!groupedByType[item.type]) {
+      groupedByType[item.type] = [];
+    }
+    groupedByType[item.type].push(item);
+  }
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sitemap Discovery Review - ${new Date().toISOString()}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    h1 { color: #333; border-bottom: 2px solid #6366f1; padding-bottom: 10px; }
+    h2 {
+      color: #6366f1;
+      margin-top: 30px;
+      position: sticky;
+      top: 0;
+      background: #f5f5f5;
+      padding: 10px 0;
+      z-index: 10;
+    }
+    .summary {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+    }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 15px;
+      margin-top: 15px;
+    }
+    .summary-card {
+      background: #f0f0ff;
+      padding: 15px;
+      border-radius: 6px;
+      text-align: center;
+    }
+    .summary-card .count { font-size: 2em; font-weight: bold; color: #6366f1; }
+    .summary-card .label { color: #666; font-size: 0.9em; }
+    .url-list {
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      overflow: hidden;
+    }
+    .url-item {
+      padding: 12px 15px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .url-item:last-child { border-bottom: none; }
+    .url-item:hover { background: #f9f9ff; }
+    .url-item a {
+      color: #333;
+      text-decoration: none;
+      word-break: break-all;
+      flex: 1;
+    }
+    .url-item a:hover { color: #6366f1; text-decoration: underline; }
+    .url-item .lastmod {
+      color: #999;
+      font-size: 0.85em;
+      white-space: nowrap;
+    }
+    .badge {
+      background: #6366f1;
+      color: white;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.75em;
+      white-space: nowrap;
+    }
+    .type-product .badge { background: #10b981; }
+    .type-support .badge { background: #f59e0b; }
+    .type-faq .badge { background: #8b5cf6; }
+    .type-guide .badge { background: #3b82f6; }
+    .type-accessory .badge { background: #ec4899; }
+    .type-technology .badge { background: #14b8a6; }
+    .type-listing .badge { background: #f97316; }
+    .limits-note {
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      padding: 15px;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+    .limits-note strong { color: #b45309; }
+    .timestamp { color: #999; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <h1>🔍 Sitemap Discovery Review</h1>
+  <p class="timestamp">Generated: ${new Date().toLocaleString()}</p>
+
+  <div class="summary">
+    <h3>Summary</h3>
+    <div class="summary-grid">
+      <div class="summary-card">
+        <div class="count">${queue.length}</div>
+        <div class="label">Total URLs</div>
+      </div>
+      ${Object.entries(typeCounts).map(([type, count]) => `
+      <div class="summary-card">
+        <div class="count">${count}</div>
+        <div class="label">${type}</div>
+      </div>
+      `).join('')}
+    </div>
+    <div class="limits-note">
+      <strong>Note:</strong> These URLs have been filtered by configured limits:
+      <ul>
+        <li>Max product pages: ${config.limits.maxProductPages}</li>
+        <li>Max support pages: ${config.limits.maxSupportPages}</li>
+        <li>Max FAQ pages: ${config.limits.maxFaqPages}</li>
+        <li>Max total pages: ${config.limits.maxPages}</li>
+      </ul>
+    </div>
+  </div>
+
+  ${Object.entries(groupedByType).map(([type, items]) => `
+  <h2 class="type-${type}">${type.charAt(0).toUpperCase() + type.slice(1)} (${items.length})</h2>
+  <div class="url-list">
+    ${items.map(item => `
+    <div class="url-item type-${type}">
+      <span class="badge">${type}</span>
+      <a href="${item.url}" target="_blank">${item.url}</a>
+      ${item.lastmod ? `<span class="lastmod">${item.lastmod}</span>` : ''}
+    </div>
+    `).join('')}
+  </div>
+  `).join('')}
+
+  <script>
+    // Add click-to-copy functionality
+    document.querySelectorAll('.url-item a').forEach(a => {
+      a.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        navigator.clipboard.writeText(a.href);
+        alert('URL copied to clipboard!');
+      });
+    });
+  </script>
+</body>
+</html>`;
+
+  await fs.writeFile(outputPath, html);
+  return outputPath;
+}
+
+/**
+ * Main crawler entry point
+ * @param {Object} options - CLI options
+ * @param {boolean} options.discoverOnly - Only discover URLs, don't prepare for scraping
+ */
+export async function main(options = {}) {
+  const discoverOnly = options.discoverOnly || false;
+
   console.log('='.repeat(60));
   console.log('Dyson UK Website Crawler');
+  console.log(discoverOnly ? '(Discovery Mode - Review Only)' : '');
   console.log('='.repeat(60));
 
-  // Check for resume state
-  const savedState = await loadState();
-  if (savedState?.discoveredUrls) {
-    console.log(`Resuming from saved state with ${savedState.discoveredUrls.length} URLs`);
-    return savedState;
+  // Check for resume state (skip in discover-only mode)
+  if (!discoverOnly) {
+    const savedState = await loadState();
+    if (savedState?.discoveredUrls) {
+      console.log(`Resuming from saved state with ${savedState.discoveredUrls.length} URLs`);
+      return savedState;
+    }
   }
 
   // Discover URLs from sitemap
   const urls = await discoverUrls();
 
   // If sitemap didn't yield enough URLs, supplement with link crawling
-  if (urls.size < 50) {
+  if (urls.size < 50 && !discoverOnly) {
     console.log('Sitemap yielded few URLs, supplementing with link crawling...');
     const crawledUrls = await crawlLinks();
     for (const [url, data] of crawledUrls) {
@@ -409,6 +613,17 @@ export async function main() {
   }
   console.log(`  Total: ${queue.length} pages`);
 
+  // In discover-only mode, generate HTML review file
+  if (discoverOnly) {
+    const extractedDir = resolveConfigPath(config.output.extractedDir);
+    const reviewPath = path.join(extractedDir, 'sitemap-review.html');
+    await fs.mkdir(extractedDir, { recursive: true });
+    await generateReviewHtml(queue, typeCounts, reviewPath);
+    console.log(`\n✅ Review file saved to: ${reviewPath}`);
+    console.log('Open this file in a browser to review URLs before scraping.');
+    return { reviewPath, queue, typeCounts };
+  }
+
   // Save state
   const state = {
     discoveredUrls: queue,
@@ -417,12 +632,32 @@ export async function main() {
   };
   await saveState(state);
 
-  console.log(`\nState saved to ${config.output.stateFile}`);
+  console.log(`\nState saved to ${resolveConfigPath(config.output.stateFile)}`);
 
   return state;
 }
 
 // CLI entry point
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch(console.error);
+  const args = process.argv.slice(2);
+  const discoverOnly = args.includes('--discover-only') || args.includes('-d');
+
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(`
+Dyson UK Website Crawler
+
+Usage: node crawler.js [options]
+
+Options:
+  --discover-only, -d   Only fetch sitemap and generate review HTML (no scraping)
+  --help, -h            Show this help message
+
+Examples:
+  node crawler.js --discover-only   # Fetch sitemap, filter URLs, generate review file
+  node crawler.js                   # Full crawl (discovery + prepare state for scraping)
+`);
+    process.exit(0);
+  }
+
+  main({ discoverOnly }).catch(console.error);
 }

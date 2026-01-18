@@ -218,7 +218,7 @@ async function retrieveProducts(
 
   // Build SQL query with filters
   // Use 'card' type first (listing page images), fallback to 'hero'
-  // The subquery selects the best image: card images have priority over hero
+  // Join on url_slug (listing pages use URL slugs, not part numbers)
   let sql = `
     SELECT p.*, pi.image_url, pi.image_type, pi.alt_text
     FROM products p
@@ -230,7 +230,7 @@ async function retrieveProducts(
         ) as rn
       FROM product_images
       WHERE image_type IN ('card', 'hero')
-    ) pi ON p.sku = pi.sku AND pi.rn = 1
+    ) pi ON p.url_slug = pi.sku AND pi.rn = 1
     WHERE 1=1
   `;
   const params: (string | number)[] = [];

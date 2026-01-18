@@ -171,11 +171,17 @@ function extractProductFromDOM(document, url, getText, getAllText, getAttr, getL
   // SKU
   let sku = getAttr('[data-sku]', 'data-sku') ||
             getAttr('[data-product-id]', 'data-product-id');
+
+  // Always extract URL slug for image matching (listing pages use URL-based format)
+  let urlSlug = null;
+  const urlSlugMatch = url.match(/\/([^\/]+)\/?$/);
+  if (urlSlugMatch) {
+    urlSlug = urlSlugMatch[1].toUpperCase().replace(/-/g, '_');
+  }
+
+  // Fall back to URL slug for SKU if no data attribute found
   if (!sku) {
-    const urlMatch = url.match(/\/([^\/]+)(?:\/[^\/]*)?$/);
-    if (urlMatch) {
-      sku = urlMatch[1].toUpperCase().replace(/-/g, '_');
-    }
+    sku = urlSlug;
   }
 
   // Price
@@ -280,6 +286,7 @@ function extractProductFromDOM(document, url, getText, getAllText, getAttr, getL
 
   return {
     sku,
+    urlSlug, // URL-based slug for matching with listing page images
     name,
     subtitle,
     category,
@@ -342,6 +349,13 @@ function extractSupportFromDOM(document, url, getText, getAllText, getAttr, getL
       steps.push({ number: i + 1, text });
     }
   });
+
+  // Extract URL slug for image matching (listing pages use this format)
+  let urlSlug = null;
+  const urlSlugMatch = url.match(/\/([^\/]+)\/?$/);
+  if (urlSlugMatch) {
+    urlSlug = urlSlugMatch[1].toUpperCase().replace(/-/g, '_');
+  }
 
   // Infer product from URL
   let inferredProductLine = null;

@@ -117,6 +117,9 @@ export const config = {
         /\/spare-parts\/.+/,
         /\/replacement\/.+/,
       ],
+      excludePatterns: [
+        /\/spare-parts\//,  // Skip spare parts pages
+      ],
     },
     technology: {
       patterns: [
@@ -192,10 +195,10 @@ export const config = {
 
   // Limits for demo
   limits: {
-    maxPages: 500,  // Limit for demo, increase for full crawl
-    maxProductPages: 100,
-    maxSupportPages: 200,
-    maxFaqPages: 100,
+    maxPages: 10000,  // Limit for demo, increase for full crawl
+    maxProductPages: 5000,
+    maxSupportPages: 0,   // Skip support pages
+    maxFaqPages: 0,       // Skip FAQ pages (also under /support/)
   },
 };
 
@@ -245,8 +248,8 @@ export function isAllowedUrl(url) {
       return false;
     }
 
-    // Exclude troubleshooting journey pages (low value, high volume)
-    if (path.includes('/support/journey/troubleshooting')) {
+    // Exclude support and spare-parts pages
+    if (path.startsWith('/support') || path.startsWith('/spare-parts')) {
       return false;
     }
 

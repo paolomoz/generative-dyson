@@ -69,12 +69,17 @@ export async function extractProduct(page, url) {
     let sku = getAttr('[data-sku]', 'data-sku') ||
               getAttr('[data-product-id]', 'data-product-id') ||
               getAttr('[data-product-sku]', 'data-product-sku');
+
+    // Always extract URL slug for image matching (listing pages use this format)
+    let urlSlug = null;
+    const urlSlugMatch = url.match(/\/([^\/]+)\/?$/);
+    if (urlSlugMatch) {
+      urlSlug = urlSlugMatch[1].toUpperCase().replace(/-/g, '_');
+    }
+
+    // Fall back to URL slug for SKU if no data attribute found
     if (!sku) {
-      // Try to extract from URL (e.g., /vacuum-cleaners/dyson-v15-detect)
-      const urlMatch = url.match(/\/([^\/]+)(?:\/[^\/]*)?$/);
-      if (urlMatch) {
-        sku = urlMatch[1].toUpperCase().replace(/-/g, '_');
-      }
+      sku = urlSlug;
     }
 
     // Extract price - try multiple selectors
@@ -364,6 +369,7 @@ export async function extractProduct(page, url) {
     return {
       // Core product info
       sku,
+      urlSlug, // URL-based slug for matching with listing page images
       name,
       subtitle,
       category,
@@ -472,6 +478,7 @@ export function validateProduct(product) {
 export function toProductRecord(product) {
   return {
     sku: product.sku || `SCRAPED_${Date.now()}`,
+    url_slug: product.urlSlug, // For matching with listing page images
     name: product.name || 'Unknown Product',
     subtitle: product.subtitle,
     category: product.category || 'general',

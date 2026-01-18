@@ -86,7 +86,7 @@ async function findLatestExtractedFiles() {
  */
 function generateProductSQL(product) {
   const columns = [
-    'sku', 'name', 'subtitle', 'category', 'subcategory', 'series',
+    'sku', 'url_slug', 'name', 'subtitle', 'category', 'subcategory', 'series',
     'price', 'original_price', 'price_tier', 'on_sale', 'discount_percent',
     'description', 'short_description', 'key_benefits', 'features',
     'feature_tags', 'use_cases', 'specs', 'url', 'extracted_at'
@@ -94,6 +94,7 @@ function generateProductSQL(product) {
 
   const values = [
     escapeSQL(product.sku),
+    escapeSQL(product.urlSlug), // URL-based slug for image matching
     escapeSQL(product.name),
     escapeSQL(product.subtitle),
     escapeSQL(product.category),
