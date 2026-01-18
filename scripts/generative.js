@@ -22,8 +22,10 @@ export async function generatePage(query, container, options = {}) {
     onImageReady = () => {},
     onComplete = () => {},
     onError = () => {},
+    onDebug = () => {},
     sessionId = getOrCreateSessionId(),
     preset = getPresetFromUrl() || 'production',
+    debug = getDebugFromUrl(),
   } = options;
 
   // Generation state for resume capability
@@ -43,6 +45,13 @@ export async function generatePage(query, container, options = {}) {
   const shimmer = createShimmerPlaceholder();
   container.appendChild(shimmer);
 
+  // Create debug panel if debug mode is enabled
+  let debugPanel = null;
+  if (debug) {
+    debugPanel = createDebugPanel();
+    document.body.appendChild(debugPanel);
+  }
+
   // Start connection with retry support
   await connectWithRetry(query, container, shimmer, state, {
     onProgress,
@@ -50,8 +59,11 @@ export async function generatePage(query, container, options = {}) {
     onImageReady,
     onComplete,
     onError,
+    onDebug,
     sessionId,
     preset,
+    debug,
+    debugPanel,
   });
 }
 
@@ -59,7 +71,7 @@ export async function generatePage(query, container, options = {}) {
  * Connect to SSE stream with automatic retry on failure
  */
 async function connectWithRetry(query, container, shimmer, state, callbacks) {
-  const { onProgress, onBlock, onImageReady, onComplete, onError, sessionId, preset } = callbacks;
+  const { onProgress, onBlock, onImageReady, onComplete, onError, onDebug, sessionId, preset, debug, debugPanel } = callbacks;
 
   while (state.retryCount <= MAX_RETRIES && !state.completed) {
     try {
@@ -102,7 +114,7 @@ async function connectWithRetry(query, container, shimmer, state, callbacks) {
  * Connect to SSE stream and process events
  */
 async function connectAndStream(query, container, shimmer, state, callbacks) {
-  const { onProgress, onBlock, onImageReady, onComplete, onError, sessionId, preset } = callbacks;
+  const { onProgress, onBlock, onImageReady, onComplete, onError, onDebug, sessionId, preset, debug, debugPanel } = callbacks;
 
   // Build URL with resume parameters
   const url = new URL(`${API_BASE}/api/stream`);
@@ -110,6 +122,9 @@ async function connectAndStream(query, container, shimmer, state, callbacks) {
   url.searchParams.set('sessionId', sessionId);
   if (preset) {
     url.searchParams.set('preset', preset);
+  }
+  if (debug) {
+    url.searchParams.set('debug', 'true');
   }
 
   // If resuming, send last event index
@@ -168,6 +183,8 @@ async function connectAndStream(query, container, shimmer, state, callbacks) {
               onImageReady,
               onComplete,
               onError,
+              onDebug,
+              debugPanel,
             });
 
             // Check if completed
@@ -243,6 +260,178 @@ function getPresetFromUrl() {
 }
 
 /**
+ * Get debug flag from URL query parameter
+ */
+function getDebugFromUrl() {
+  const urlParams = new URLSearchParams(window.location.search);
+  return urlParams.get('debug') === 'true';
+}
+
+/**
+ * Create debug panel UI
+ */
+function createDebugPanel() {
+  const panel = document.createElement('div');
+  panel.className = 'debug-panel';
+  panel.innerHTML = `
+    <div class="debug-panel-header">
+      <h3>Debug Panel</h3>
+      <button class="debug-panel-toggle">−</button>
+    </div>
+    <div class="debug-panel-content">
+      <div class="debug-entries"></div>
+    </div>
+  `;
+
+  // Add toggle functionality
+  const toggle = panel.querySelector('.debug-panel-toggle');
+  const content = panel.querySelector('.debug-panel-content');
+  toggle.addEventListener('click', () => {
+    panel.classList.toggle('collapsed');
+    toggle.textContent = panel.classList.contains('collapsed') ? '+' : '−';
+  });
+
+  // Add styles
+  const style = document.createElement('style');
+  style.textContent = `
+    .debug-panel {
+      position: fixed;
+      bottom: 0;
+      right: 0;
+      width: 500px;
+      max-height: 60vh;
+      background: #1e1e1e;
+      color: #d4d4d4;
+      font-family: 'Consolas', 'Monaco', monospace;
+      font-size: 12px;
+      z-index: 10000;
+      border-top-left-radius: 8px;
+      box-shadow: -4px -4px 20px rgba(0,0,0,0.3);
+      display: flex;
+      flex-direction: column;
+    }
+    .debug-panel.collapsed .debug-panel-content {
+      display: none;
+    }
+    .debug-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: #333;
+      border-top-left-radius: 8px;
+      cursor: move;
+    }
+    .debug-panel-header h3 {
+      margin: 0;
+      font-size: 13px;
+      color: #fff;
+    }
+    .debug-panel-toggle {
+      background: none;
+      border: none;
+      color: #fff;
+      font-size: 18px;
+      cursor: pointer;
+      padding: 0 8px;
+    }
+    .debug-panel-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    .debug-entries {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .debug-entry {
+      background: #2d2d2d;
+      border-radius: 4px;
+      padding: 8px;
+      border-left: 3px solid #007acc;
+    }
+    .debug-entry.classification { border-left-color: #4ec9b0; }
+    .debug-entry.retrieval { border-left-color: #ce9178; }
+    .debug-entry.reasoning { border-left-color: #c586c0; }
+    .debug-entry.generation { border-left-color: #dcdcaa; }
+    .debug-entry.rendering { border-left-color: #9cdcfe; }
+    .debug-entry-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .debug-entry-stage {
+      font-weight: bold;
+      text-transform: uppercase;
+      font-size: 11px;
+    }
+    .debug-entry-time {
+      color: #808080;
+      font-size: 10px;
+    }
+    .debug-entry-data {
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 200px;
+      overflow-y: auto;
+      background: #1a1a1a;
+      padding: 6px;
+      border-radius: 3px;
+    }
+    .debug-entry-toggle {
+      background: none;
+      border: none;
+      color: #007acc;
+      cursor: pointer;
+      font-size: 11px;
+      padding: 4px 0;
+    }
+    .debug-entry-data.collapsed {
+      max-height: 60px;
+    }
+  `;
+  document.head.appendChild(style);
+
+  return panel;
+}
+
+/**
+ * Add debug entry to panel
+ */
+function addDebugEntry(panel, data) {
+  const entries = panel.querySelector('.debug-entries');
+  const entry = document.createElement('div');
+  entry.className = `debug-entry ${data.stage || 'unknown'}`;
+
+  const timestamp = data.timestamp ? new Date(data.timestamp).toLocaleTimeString() : '';
+  const stage = data.stage || 'unknown';
+  const { stage: _, timestamp: __, ...displayData } = data;
+
+  entry.innerHTML = `
+    <div class="debug-entry-header">
+      <span class="debug-entry-stage">${stage}</span>
+      <span class="debug-entry-time">${timestamp}</span>
+    </div>
+    <button class="debug-entry-toggle">Show full data</button>
+    <div class="debug-entry-data collapsed">${JSON.stringify(displayData, null, 2)}</div>
+  `;
+
+  const toggleBtn = entry.querySelector('.debug-entry-toggle');
+  const dataEl = entry.querySelector('.debug-entry-data');
+  toggleBtn.addEventListener('click', () => {
+    dataEl.classList.toggle('collapsed');
+    toggleBtn.textContent = dataEl.classList.contains('collapsed') ? 'Show full data' : 'Collapse';
+  });
+
+  entries.appendChild(entry);
+
+  // Scroll to bottom
+  const content = panel.querySelector('.debug-panel-content');
+  content.scrollTop = content.scrollHeight;
+}
+
+/**
  * Get or create session ID for tracking
  */
 function getOrCreateSessionId() {
@@ -277,9 +466,15 @@ function sleep(ms) {
  * Handle SSE event
  */
 function handleEvent(event, data, ctx) {
-  const { container, shimmer, onProgress, onBlock, onImageReady, onComplete, onError } = ctx;
+  const { container, shimmer, onProgress, onBlock, onImageReady, onComplete, onError, onDebug, debugPanel } = ctx;
 
   switch (event) {
+    case 'debug':
+      onDebug(data);
+      if (debugPanel) {
+        addDebugEntry(debugPanel, data);
+      }
+      break;
     case 'progress':
       onProgress(data);
       updateShimmerMessage(shimmer, data.message);

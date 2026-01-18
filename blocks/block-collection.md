@@ -47,6 +47,41 @@ Top 20 reusable blocks identified for replicating the Dyson website.
 
 ---
 
+## 3b. Product Detail Card (product-detail-card)
+**Purpose:** Rich product card for "Choose your model" sections with expanded features, color selection, and accessories drawer.
+**Components:**
+- Product image with optional video play button
+- Award badges (e.g., Which? Best Buy, Good Housekeeping)
+- Product title
+- Star rating with review count (clickable)
+- Feature bullet points with bold highlights
+- Color selector with visual swatches
+- Accessories count with expandable "See all" drawer
+- Price display with optional original price and payment info (Pay in 3)
+- Out of stock indicator
+- Add to basket / Keep me updated button
+- See details link
+**Variants:**
+- standard: Grid layout
+- carousel: Horizontal scrolling
+- dark: Dark background theme
+**Events emitted:**
+- `add-to-cart`: When CTA clicked (in stock)
+- `notify-stock`: When CTA clicked (out of stock)
+- `play-video`: When video play button clicked
+**Cell structure:**
+1. Image/Video
+2. Badges (comma-separated or list)
+3. Title
+4. Rating (format: "4.6/5 (17310)")
+5. Features (bullet list)
+6. Colors (format: "Yellow|#FFD700, Gold|#D4AF37" or links with images)
+7. Accessories (count + optional list)
+8. Price (format: "£649.99|was £749.99|Pay in 3: £216.67")
+9. CTA and details link
+
+---
+
 ## 4. Product Listing Grid (product-listing)
 **Purpose:** Filterable grid of product cards with sorting.
 **Components:**

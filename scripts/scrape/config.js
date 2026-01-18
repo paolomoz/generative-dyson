@@ -198,6 +198,11 @@ export function isAllowedUrl(url) {
       return false;
     }
 
+    // Exclude troubleshooting journey pages (low value, high volume)
+    if (path.includes('/support/journey/troubleshooting')) {
+      return false;
+    }
+
     return true;
   } catch {
     return false;

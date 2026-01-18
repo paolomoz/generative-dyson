@@ -93,6 +93,7 @@ async function handleStream(request: Request, env: Env, ctx: ExecutionContext): 
   const query = url.searchParams.get('query') || '';
   const sessionId = url.searchParams.get('sessionId') || null;
   const preset = url.searchParams.get('preset') || env.MODEL_PRESET || 'production';
+  const debug = url.searchParams.get('debug') === 'true';
 
   if (!query) {
     return new Response(JSON.stringify({ error: 'Query parameter required' }), {
@@ -139,7 +140,7 @@ async function handleStream(request: Request, env: Env, ctx: ExecutionContext): 
   // Start generation in background
   ctx.waitUntil((async () => {
     try {
-      await runPipeline(query, env, stream, { session, preset });
+      await runPipeline(query, env, stream, { session, preset, debug });
     } catch (error) {
       console.error('Pipeline error:', error);
       await stream.write({

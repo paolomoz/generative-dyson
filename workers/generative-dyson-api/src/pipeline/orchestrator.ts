@@ -32,6 +32,7 @@ export interface PipelineOptions {
   baseUrl?: string;
   imageBaseUrl?: string;
   preset?: string;
+  debug?: boolean;
 }
 
 export interface StreamEvent {
@@ -76,10 +77,21 @@ export async function runPipeline(
     baseUrl = 'https://main--generative-dyson--ffroese.aem.live',
     imageBaseUrl = 'https://generative-dyson-api.workers.dev',
     preset = env.MODEL_PRESET || 'production',
+    debug = false,
   } = options;
 
+  // Helper to emit debug events
+  const emitDebug = async (stage: string, data: Record<string, unknown>) => {
+    if (debug) {
+      await stream.write({
+        event: 'debug',
+        data: { stage, timestamp: Date.now(), ...data },
+      });
+    }
+  };
+
   // Log model preset being used
-  if (env.DEBUG === 'true') {
+  if (env.DEBUG === 'true' || debug) {
     console.log(`[Pipeline] Using model preset: ${preset}`);
     console.log(`[Pipeline] Cerebras API key configured: ${!!env.CEREBRAS_API_KEY}`);
   }
@@ -101,6 +113,12 @@ export async function runPipeline(
         confidence: classification.confidence,
         keywords: classification.keywords,
       },
+    });
+
+    // Debug: Full classification output
+    await emitDebug('classification', {
+      input: { query },
+      output: classification,
     });
 
     // Build session context for personalization
@@ -127,6 +145,15 @@ export async function runPipeline(
         videos: context.videos.length,
         accessories: context.accessories.length,
       },
+    });
+
+    // Debug: Full retrieval context
+    await emitDebug('retrieval', {
+      products: context.products.map(p => ({ sku: p.sku, name: p.name, price: p.price, series: p.series })),
+      guides: context.guides.map(g => ({ id: g.id, title: g.title })),
+      faqs: context.faqs.map(f => ({ id: f.id, question: f.question })),
+      videos: context.videos.map(v => ({ id: v.id, title: v.title })),
+      accessories: context.accessories.map(a => ({ sku: a.sku, name: a.name })),
     });
 
     // Stage 3: Deep Reasoning (Claude Opus)
@@ -223,6 +250,14 @@ export async function runPipeline(
       },
     });
 
+    // Debug: Full reasoning output
+    await emitDebug('reasoning', {
+      selectedBlocks: reasoning.selectedBlocks,
+      reasoning: reasoning.reasoning,
+      userJourney: reasoning.userJourney,
+      confidence: reasoning.confidence,
+    });
+
     // Stage 4: Content Generation (using reasoning output)
     await stream.write({
       event: 'progress',
@@ -247,6 +282,19 @@ export async function runPipeline(
       selectedAtoms
     );
 
+    // Debug: Full generation output
+    await emitDebug('generation', {
+      title: generation.title,
+      description: generation.description,
+      slug: generation.slug,
+      atomCount: generation.atoms.length,
+      atoms: generation.atoms.map(a => ({
+        type: a.type,
+        contentPreview: JSON.stringify(a.content).substring(0, 200) + '...',
+      })),
+      requestedAtoms: selectedAtoms,
+    });
+
     // Stage 5: Block Rendering
     await stream.write({
       event: 'progress',
@@ -256,6 +304,18 @@ export async function runPipeline(
     const blocks = renderBlocks(generation.atoms, {
       baseUrl,
       imageBaseUrl,
+    });
+
+    // Debug: Rendered blocks summary
+    await emitDebug('rendering', {
+      totalBlocks: blocks.length,
+      blockTypes: blocks.map(b => b.type),
+      blocks: blocks.map((b, i) => ({
+        index: i,
+        type: b.type,
+        sectionStyle: b.sectionStyle,
+        htmlLength: b.html.length,
+      })),
     });
 
     // Stream each block as it's rendered

@@ -163,6 +163,46 @@ export async function retrieveContext(
 }
 
 /**
+ * Extract product series from query keywords
+ * Matches: V15, V12, V11, V10, V8, Gen5, Supersonic, Airwrap, etc.
+ */
+function extractProductSeries(keywords: string[]): string[] {
+  const seriesPatterns = [
+    /^v(\d+)$/i,          // V15, V12, etc.
+    /^gen(\d+)$/i,        // Gen5
+    /^supersonic$/i,
+    /^airwrap$/i,
+    /^corrale$/i,
+    /^airstrait$/i,
+    /^purifier$/i,
+    /^hot\+?cool$/i,
+    /^lightcycle$/i,
+    /^360$/i,
+    /^outsize$/i,
+    /^omni-glide$/i,
+  ];
+
+  const matches: string[] = [];
+  for (const keyword of keywords) {
+    const normalized = keyword.toLowerCase().replace(/-/g, '');
+    for (const pattern of seriesPatterns) {
+      if (pattern.test(normalized)) {
+        // Normalize series name for DB matching
+        if (/^v\d+$/i.test(normalized)) {
+          matches.push(normalized.toUpperCase()); // V15, V12
+        } else if (/^gen\d+$/i.test(normalized)) {
+          matches.push('Gen5'); // Normalize gen5 variants
+        } else {
+          matches.push(keyword.charAt(0).toUpperCase() + keyword.slice(1).toLowerCase());
+        }
+        break;
+      }
+    }
+  }
+  return matches;
+}
+
+/**
  * Retrieve products matching query and classification
  */
 async function retrieveProducts(
@@ -171,7 +211,10 @@ async function retrieveProducts(
   env: RetrievalEnv,
   options: RetrievalOptions
 ): Promise<Product[]> {
-  const { category, budget, isPetQuery, isAllergyQuery, isAccessibilityQuery } = classification;
+  const { category, budget, isPetQuery, isAllergyQuery, isAccessibilityQuery, keywords } = classification;
+
+  // Extract specific product series from keywords
+  const seriesMatches = extractProductSeries(keywords);
 
   // Build SQL query with filters
   let sql = `
@@ -182,8 +225,16 @@ async function retrieveProducts(
   `;
   const params: (string | number)[] = [];
 
-  // Filter by category if detected
-  if (category !== 'general') {
+  // If specific product series mentioned, prioritize those
+  if (seriesMatches.length > 0) {
+    const seriesPlaceholders = seriesMatches.map(() => '?').join(',');
+    sql += ` AND (p.series IN (${seriesPlaceholders}) OR p.name LIKE ? OR p.name LIKE ?)`;
+    params.push(...seriesMatches);
+    // Also match in product name (e.g., "Dyson V15 Detect")
+    params.push(`%${seriesMatches[0]}%`);
+    params.push(`%${seriesMatches.join('%')}%`);
+  } else if (category !== 'general') {
+    // Filter by category only if no specific series
     sql += ` AND p.category = ?`;
     params.push(category);
   }
@@ -207,7 +258,13 @@ async function retrieveProducts(
     sql += ` AND (p.feature_tags LIKE '%lightweight%' OR p.feature_tags LIKE '%ergonomic%')`;
   }
 
-  sql += ` ORDER BY p.price DESC LIMIT 10`;
+  // Order by relevance: series matches first, then by price
+  if (seriesMatches.length > 0) {
+    sql += ` ORDER BY CASE WHEN p.series IN (${seriesMatches.map(() => '?').join(',')}) THEN 0 ELSE 1 END, p.price DESC LIMIT 10`;
+    params.push(...seriesMatches);
+  } else {
+    sql += ` ORDER BY p.price DESC LIMIT 10`;
+  }
 
   try {
     const result = await env.DB.prepare(sql).bind(...params).all<Record<string, unknown>>();
