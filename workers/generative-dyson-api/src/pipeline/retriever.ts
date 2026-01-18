@@ -38,7 +38,7 @@ export interface Product {
 
 export interface ProductImage {
   url: string;
-  type: 'hero' | 'gallery' | 'lifestyle' | 'detail';
+  type: 'hero' | 'gallery' | 'lifestyle' | 'detail' | 'card';
   altText?: string;
 }
 
@@ -217,10 +217,20 @@ async function retrieveProducts(
   const seriesMatches = extractProductSeries(keywords);
 
   // Build SQL query with filters
+  // Use 'card' type first (listing page images), fallback to 'hero'
+  // The subquery selects the best image: card images have priority over hero
   let sql = `
     SELECT p.*, pi.image_url, pi.image_type, pi.alt_text
     FROM products p
-    LEFT JOIN product_images pi ON p.sku = pi.sku AND pi.image_type = 'hero'
+    LEFT JOIN (
+      SELECT sku, image_url, image_type, alt_text,
+        ROW_NUMBER() OVER (
+          PARTITION BY sku
+          ORDER BY CASE image_type WHEN 'card' THEN 1 WHEN 'hero' THEN 2 ELSE 3 END
+        ) as rn
+      FROM product_images
+      WHERE image_type IN ('card', 'hero')
+    ) pi ON p.sku = pi.sku AND pi.rn = 1
     WHERE 1=1
   `;
   const params: (string | number)[] = [];
@@ -269,7 +279,7 @@ async function retrieveProducts(
   try {
     const result = await env.DB.prepare(sql).bind(...params).all<Record<string, unknown>>();
 
-    return (result.results || []).map(row => ({
+    const products = (result.results || []).map(row => ({
       sku: row.sku as string,
       name: row.name as string,
       category: row.category as string,
@@ -282,11 +292,42 @@ async function retrieveProducts(
       specs: row.specs ? JSON.parse(row.specs as string) : {},
       images: row.image_url ? [{
         url: row.image_url as string,
-        type: row.image_type as 'hero' | 'gallery' | 'lifestyle' | 'detail',
+        type: row.image_type as 'hero' | 'gallery' | 'lifestyle' | 'detail' | 'card',
         altText: row.alt_text as string | undefined,
       }] : [],
       url: row.url as string | undefined,
     }));
+
+    // Fallback: For products without images, try to find images by matching product name in alt_text
+    const productsWithoutImages = products.filter(p => p.images.length === 0);
+    if (productsWithoutImages.length > 0) {
+      await Promise.all(
+        productsWithoutImages.map(async (product) => {
+          try {
+            // Search for images where alt_text contains the product name (partial match)
+            const fallbackResult = await env.DB.prepare(`
+              SELECT image_url, image_type, alt_text
+              FROM product_images
+              WHERE alt_text LIKE ? OR alt_text LIKE ?
+              ORDER BY CASE image_type WHEN 'card' THEN 1 WHEN 'hero' THEN 2 ELSE 3 END
+              LIMIT 1
+            `).bind(`%${product.name}%`, `%${product.series || ''}%`).first<Record<string, unknown>>();
+
+            if (fallbackResult?.image_url) {
+              product.images = [{
+                url: fallbackResult.image_url as string,
+                type: fallbackResult.image_type as 'hero' | 'gallery' | 'lifestyle' | 'detail' | 'card',
+                altText: fallbackResult.alt_text as string | undefined,
+              }];
+            }
+          } catch {
+            // Ignore fallback errors
+          }
+        })
+      );
+    }
+
+    return products;
   } catch (error) {
     console.error('Product retrieval error:', error);
     return [];

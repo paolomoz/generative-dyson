@@ -66,6 +66,8 @@ async function findLatestExtractedFiles() {
   const productFiles = files.filter(f => f.startsWith('products_') && f.endsWith('.json'));
   const supportFiles = files.filter(f => f.startsWith('support_') && f.endsWith('.json'));
   const chunkFiles = files.filter(f => f.startsWith('chunks_') && f.endsWith('.json'));
+  const listingFiles = files.filter(f => f === 'listings.json' || f.startsWith('listings-') && f.endsWith('.json'));
+  const imageFiles = files.filter(f => f === 'listings-images.json' || f.endsWith('-images.json'));
 
   // Sort by timestamp in filename (newest first)
   const sortByTimestamp = (a, b) => b.localeCompare(a);
@@ -74,6 +76,8 @@ async function findLatestExtractedFiles() {
     products: productFiles.sort(sortByTimestamp)[0],
     support: supportFiles.sort(sortByTimestamp)[0],
     chunks: chunkFiles.sort(sortByTimestamp)[0],
+    listings: listingFiles.sort(sortByTimestamp)[0],
+    images: imageFiles.sort(sortByTimestamp)[0],
   };
 }
 
@@ -167,6 +171,23 @@ function generateSupportSQL(article, index) {
   ];
 
   return `INSERT OR REPLACE INTO support_articles (${columns.join(', ')}) VALUES (${values.join(', ')});`;
+}
+
+/**
+ * Generate INSERT SQL for product images
+ */
+function generateProductImageSQL(image) {
+  const columns = ['sku', 'image_url', 'image_type', 'alt_text', 'sort_order'];
+
+  const values = [
+    escapeSQL(image.sku),
+    escapeSQL(image.image_url),
+    escapeSQL(image.image_type || 'card'),
+    escapeSQL(image.alt_text),
+    image.sort_order || 0,
+  ];
+
+  return `INSERT OR REPLACE INTO product_images (${columns.join(', ')}) VALUES (${values.join(', ')});`;
 }
 
 /**
@@ -309,6 +330,7 @@ async function main() {
   console.log('  Products:', files.products);
   console.log('  Support:', files.support);
   console.log('  Chunks:', files.chunks);
+  console.log('  Images:', files.images || '(none found)');
 
   // Load extracted data
   const products = JSON.parse(
@@ -321,30 +343,50 @@ async function main() {
     await fs.readFile(path.join(CONFIG.extractedDir, files.chunks), 'utf-8')
   );
 
+  // Load product images if available
+  let productImages = [];
+  if (files.images) {
+    try {
+      productImages = JSON.parse(
+        await fs.readFile(path.join(CONFIG.extractedDir, files.images), 'utf-8')
+      );
+    } catch (e) {
+      console.log('  Note: Could not load product images file');
+    }
+  }
+
   console.log('\nData loaded:');
   console.log(`  Products: ${products.length}`);
   console.log(`  Support articles: ${support.length}`);
   console.log(`  RAG chunks: ${chunks.length}`);
+  console.log(`  Product images: ${productImages.length}`);
 
   // Filter valid data
   const validProducts = products.filter(p => p.name && p.name !== 'null');
   const validSupport = support.filter(s => s.title && s.title !== 'null');
   const validChunks = chunks.filter(c => c.content && c.content.length > 10);
+  const validImages = productImages.filter(i => i.sku && i.image_url);
 
   console.log('\nAfter filtering invalid data:');
   console.log(`  Valid products: ${validProducts.length}`);
   console.log(`  Valid support articles: ${validSupport.length}`);
   console.log(`  Valid RAG chunks: ${validChunks.length}`);
+  console.log(`  Valid product images: ${validImages.length}`);
 
   // Generate and execute SQL
   const productSQL = validProducts.map(p => generateProductSQL(p));
   const supportSQL = validSupport.map((s, i) => generateSupportSQL(s, i));
   const chunkData = validChunks.map(c => generateChunkSQL(c));
   const chunkSQL = chunkData.map(c => c.sql);
+  const imageSQL = validImages.map(i => generateProductImageSQL(i));
 
   await executeBatch(productSQL, args, 'products');
   await executeBatch(supportSQL, args, 'support articles');
   await executeBatch(chunkSQL, args, 'RAG chunks');
+
+  if (imageSQL.length > 0) {
+    await executeBatch(imageSQL, args, 'product images');
+  }
 
   // Save chunk IDs for Vectorize insertion
   const chunkMapping = chunkData.map(c => ({
@@ -361,9 +403,10 @@ async function main() {
   console.log('\n' + '='.repeat(50));
   console.log('INSERTION COMPLETE');
   console.log('='.repeat(50));
-  console.log(`Products inserted: ${products.length}`);
-  console.log(`Support articles inserted: ${support.length}`);
-  console.log(`RAG chunks inserted: ${chunks.length}`);
+  console.log(`Products inserted: ${validProducts.length}`);
+  console.log(`Support articles inserted: ${validSupport.length}`);
+  console.log(`RAG chunks inserted: ${validChunks.length}`);
+  console.log(`Product images inserted: ${validImages.length}`);
 
   if (args.dryRun) {
     console.log('\n(DRY RUN - no data was actually inserted)');

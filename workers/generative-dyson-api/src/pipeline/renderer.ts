@@ -24,9 +24,16 @@ export function renderBlocks(
   options: RenderOptions = {}
 ): RenderedBlock[] {
   const blocks: RenderedBlock[] = [];
+  let isFirstTextBlock = true;
 
   for (const atom of atoms) {
-    const block = renderAtom(atom, options);
+    // Track if this is the first text block for intro styling
+    const isFirst = atom.type === 'text_block' && isFirstTextBlock;
+    if (atom.type === 'text_block') {
+      isFirstTextBlock = false;
+    }
+
+    const block = renderAtom(atom, options, isFirst);
     if (block && !isEmptyBlock(block)) {
       blocks.push(block);
     }
@@ -51,7 +58,7 @@ function isEmptyBlock(block: RenderedBlock): boolean {
 /**
  * Render a single content atom to HTML
  */
-function renderAtom(atom: ContentAtom, options: RenderOptions): RenderedBlock | null {
+function renderAtom(atom: ContentAtom, options: RenderOptions, isFirst = false): RenderedBlock | null {
   const { type, content } = atom;
 
   switch (type) {
@@ -62,7 +69,9 @@ function renderAtom(atom: ContentAtom, options: RenderOptions): RenderedBlock | 
     case 'product_card':
       return renderProductCards(content, options);
     case 'product_comparison':
-      return renderComparison(content);
+      return renderComparison(content, options);
+    case 'product_detail_card':
+      return renderProductDetailCard(content, options);
     case 'feature_list':
       return renderFeatureList(content);
     case 'specs_table':
@@ -80,7 +89,7 @@ function renderAtom(atom: ContentAtom, options: RenderOptions): RenderedBlock | 
     case 'cta':
       return renderCTA(content);
     case 'text_block':
-      return renderTextBlock(content);
+      return renderTextBlock(content, isFirst);
     default:
       console.warn(`Unknown atom type: ${type}`);
       return null;
@@ -178,11 +187,74 @@ function renderProductCards(
 }
 
 /**
+ * Render product detail card block - rich cards for small result sets (≤3 products)
+ */
+function renderProductDetailCard(
+  content: Record<string, unknown>,
+  options: RenderOptions
+): RenderedBlock {
+  const { products } = content as {
+    products?: Array<{
+      sku: string;
+      name: string;
+      price: number;
+      image?: string;
+      features?: string[];
+      rating?: number;
+      url?: string;
+      description?: string;
+    }>;
+  };
+
+  if (!products?.length) {
+    return { type: 'product-detail-cards', html: '' };
+  }
+
+  const cardsHtml = products.map(p => `
+    <article class="product-detail-card" data-sku="${escapeHtml(p.sku)}">
+      <div class="product-detail-media">
+        ${p.image ? `<img src="${p.image}" alt="${escapeHtml(p.name)}">` : '<div class="product-detail-placeholder"></div>'}
+      </div>
+      <div class="product-detail-content">
+        <h3 class="product-detail-title">${escapeHtml(p.name)}</h3>
+        ${p.rating ? `<div class="product-detail-rating">
+          <span class="rating-stars">${'★'.repeat(Math.round(p.rating))}${'☆'.repeat(5 - Math.round(p.rating))}</span>
+          <span class="rating-value">${p.rating}/5</span>
+        </div>` : ''}
+        ${p.description ? `<p class="product-detail-description">${escapeHtml(p.description.slice(0, 150))}${p.description.length > 150 ? '...' : ''}</p>` : ''}
+        ${p.features?.length ? `
+          <ul class="product-detail-features">
+            ${p.features.slice(0, 4).map(f => `<li>${escapeHtml(f)}</li>`).join('')}
+          </ul>
+        ` : ''}
+        <div class="product-detail-price">
+          <span class="price-current">£${p.price.toFixed(2)}</span>
+        </div>
+        <div class="product-detail-actions">
+          <a href="${p.url || `https://www.dyson.co.uk/search?q=${encodeURIComponent(p.name)}`}" class="btn-primary">See details</a>
+        </div>
+      </div>
+    </article>
+  `).join('');
+
+  return {
+    type: 'product-detail-cards',
+    html: `<div class="product-detail-cards-grid">${cardsHtml}</div>`,
+    sectionStyle: 'light',
+  };
+}
+
+/**
  * Render comparison table block
  */
-function renderComparison(content: Record<string, unknown>): RenderedBlock {
+function renderComparison(content: Record<string, unknown>, options: RenderOptions): RenderedBlock {
   const { products, features } = content as {
-    products?: Array<{ name: string; sku: string }>;
+    products?: Array<{
+      name: string;
+      sku: string;
+      image?: string;
+      price?: number;
+    }>;
     features?: Array<{
       name: string;
       values: Record<string, string>;
@@ -194,7 +266,14 @@ function renderComparison(content: Record<string, unknown>): RenderedBlock {
     return { type: 'comparison-table', html: '' };
   }
 
-  const headerCells = products.map(p => `<th>${escapeHtml(p.name)}</th>`).join('');
+  // Header row with product images, names, and prices
+  const headerCells = products.map(p => `
+    <th class="comparison-product">
+      ${p.image ? `<img src="${p.image}" alt="${escapeHtml(p.name)}" class="comparison-product-image">` : '<div class="comparison-product-image-placeholder"></div>'}
+      <span class="comparison-product-name">${escapeHtml(p.name)}</span>
+      ${p.price ? `<span class="comparison-product-price">£${p.price.toFixed(2)}</span>` : ''}
+    </th>
+  `).join('');
 
   const rows = features.map(f => {
     const cells = products.map(p => {
@@ -481,20 +560,32 @@ function renderCTA(content: Record<string, unknown>): RenderedBlock {
 /**
  * Render text block
  */
-function renderTextBlock(content: Record<string, unknown>): RenderedBlock {
-  const { text, format = 'paragraph' } = content as {
+function renderTextBlock(content: Record<string, unknown>, isFirst = false): RenderedBlock {
+  const { text, format = 'paragraph', isIntro } = content as {
     text?: string;
     format?: 'paragraph' | 'blockquote';
+    isIntro?: boolean;
   };
 
   if (!text) {
     return { type: 'text', html: '' };
   }
 
+  // Use intro styling if marked as intro or if it's the first block
+  const shouldStyleAsIntro = isIntro || isFirst;
+
   if (format === 'blockquote') {
     return {
       type: 'text',
       html: `<blockquote>${escapeHtml(text)}</blockquote>`,
+    };
+  }
+
+  if (shouldStyleAsIntro) {
+    return {
+      type: 'intro-summary',
+      html: `<div class="intro-summary"><p>${escapeHtml(text)}</p></div>`,
+      sectionStyle: 'accent',
     };
   }
 

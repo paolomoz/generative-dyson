@@ -198,6 +198,8 @@ export async function runPipeline(
         tagline: p.description?.slice(0, 100),
         description: p.description,
         features: p.features || [],
+        imageUrl: p.images?.[0]?.url || null,
+        imageAlt: p.images?.[0]?.altText || p.name,
       })),
       relevantGuides: context.guides.map(g => ({
         id: g.id,

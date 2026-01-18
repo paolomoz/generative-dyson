@@ -32,20 +32,59 @@ export const config = {
 
   // URL patterns for page type classification
   pageTypes: {
+    // Product listing pages (category pages with product cards)
+    listing: {
+      patterns: [
+        /\/vacuum-cleaners\/cordless\/?$/,
+        /\/vacuum-cleaners\/upright\/?$/,
+        /\/vacuum-cleaners\/cylinder\/?$/,
+        /\/vacuum-cleaners\/robot\/?$/,
+        /\/vacuum-cleaners\/handheld\/?$/,
+        /\/vacuum-cleaners\/?$/,
+        /\/hair-care\/hair-dryers\/?$/,
+        /\/hair-care\/straighteners\/?$/,
+        /\/hair-care\/stylers\/?$/,
+        /\/hair-care\/?$/,
+        /\/air-treatment\/purifiers\/?$/,
+        /\/air-treatment\/humidifiers\/?$/,
+        /\/air-treatment\/fans\/?$/,
+        /\/air-treatment\/heaters\/?$/,
+        /\/air-treatment\/?$/,
+        /\/lighting\/?$/,
+        /\/floorcare\/?$/,
+      ],
+      excludePatterns: [
+        /\?.*$/,  // Query strings (filters, pagination)
+      ],
+    },
+    // Product detail pages (individual products)
     product: {
       patterns: [
-        /\/vacuum-cleaners\/.+/,
-        /\/air-treatment\/.+/,
-        /\/hair-care\/.+/,
-        /\/lighting\/.+/,
-        /\/floorcare\/.+/,
+        /\/vacuum-cleaners\/.+\/.+/,
+        /\/air-treatment\/.+\/.+/,
+        /\/hair-care\/.+\/.+/,
+        /\/lighting\/.+\/.+/,
+        /\/floorcare\/.+\/.+/,
       ],
-      // Exclude listing pages, only get product detail pages
+      // Exclude listing pages
       excludePatterns: [
+        /\/vacuum-cleaners\/cordless\/?$/,
+        /\/vacuum-cleaners\/upright\/?$/,
+        /\/vacuum-cleaners\/cylinder\/?$/,
+        /\/vacuum-cleaners\/robot\/?$/,
+        /\/vacuum-cleaners\/handheld\/?$/,
         /\/vacuum-cleaners\/?$/,
-        /\/air-treatment\/?$/,
+        /\/hair-care\/hair-dryers\/?$/,
+        /\/hair-care\/straighteners\/?$/,
+        /\/hair-care\/stylers\/?$/,
         /\/hair-care\/?$/,
+        /\/air-treatment\/purifiers\/?$/,
+        /\/air-treatment\/humidifiers\/?$/,
+        /\/air-treatment\/fans\/?$/,
+        /\/air-treatment\/heaters\/?$/,
+        /\/air-treatment\/?$/,
         /\/lighting\/?$/,
+        /\/floorcare\/?$/,
         /\?.*$/,  // Query strings (filters, pagination)
       ],
     },
@@ -122,6 +161,14 @@ export const config = {
       price: '.price, [data-testid="price"]',
       compatibility: '.compatibility, [data-testid="compatible-with"]',
       partNumber: '.part-number, [data-testid="part-number"]',
+    },
+    listing: {
+      productCard: '[data-testid="product-card"], .product-card, .product-tile',
+      productImage: 'img, picture img',
+      productName: 'h2, h3, .product-name, .product-title',
+      productPrice: '.price, [class*="price"]',
+      productBadge: '.badge, .tag, [class*="badge"]',
+      productRating: '[class*="rating"], [class*="star"]',
     },
   },
 

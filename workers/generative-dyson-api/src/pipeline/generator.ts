@@ -26,6 +26,7 @@ export type AtomType =
   | 'heading'
   | 'hero'
   | 'product_card'
+  | 'product_detail_card'
   | 'product_comparison'
   | 'feature_list'
   | 'specs_table'
@@ -69,7 +70,15 @@ When queries involve allergies, asthma, health concerns, or accessibility needs:
 - Begin with empathetic acknowledgment
 - Focus on how Dyson technology can improve quality of life
 - Mention HEPA filtration and whole-machine sealing for allergy concerns
-- Recommend lightweight models for mobility concerns`;
+- Recommend lightweight models for mobility concerns
+
+IMPORTANT: Always start your response with a brief 1-2 sentence summary answering the user's query.
+This summary should appear as the first atom with type "text_block" and isIntro: true.
+
+Examples of good summary intros:
+- "Here are the best vacuums for pet hair based on your needs."
+- "Comparing the V12 and V15: both are excellent, but they serve different needs."
+- "The V15 Detect is Dyson's most advanced cordless vacuum with laser dust detection."`;
 
 // Support context for troubleshooting
 const SUPPORT_CONTEXT = `DYSON SUPPORT RESOURCES:
@@ -157,7 +166,8 @@ function buildContextString(context: RetrievalContext): string {
   if (context.products.length > 0) {
     parts.push('AVAILABLE PRODUCTS:');
     for (const p of context.products) {
-      parts.push(`- ${p.name} (${p.sku}): £${p.price} - ${p.description?.slice(0, 100)}...`);
+      const imageInfo = p.images?.[0]?.url ? ` | Image: ${p.images[0].url}` : '';
+      parts.push(`- ${p.name} (${p.sku}): £${p.price} - ${p.description?.slice(0, 100)}...${imageInfo}`);
     }
   }
 
@@ -328,17 +338,41 @@ function parseContentAtoms(
     },
   });
 
+  // Add intro summary text block
+  const categoryNames: Record<string, string> = {
+    vacuum: 'vacuum cleaners',
+    air: 'air treatment',
+    hair: 'hair care',
+    lighting: 'lighting',
+    accessory: 'accessories',
+    general: 'products',
+  };
+  const categoryName = categoryNames[classification.category] || 'products';
+  atoms.push({
+    type: 'text_block',
+    content: {
+      text: `Here are our top recommendations for ${categoryName} based on your needs.`,
+      isIntro: true,
+    },
+  });
+
   // Add product cards if we have products
+  // Use product_detail_card for small result sets (≤3), product_card for larger sets
   if (context.products.length > 0) {
+    const productCount = Math.min(context.products.length, 4);
+    const useDetailCards = productCount <= 3;
+
     atoms.push({
-      type: 'product_card',
+      type: useDetailCards ? 'product_detail_card' : 'product_card',
       content: {
-        products: context.products.slice(0, 3).map(p => ({
+        products: context.products.slice(0, productCount).map(p => ({
           sku: p.sku,
           name: p.name,
           price: p.price,
           image: p.images[0]?.url,
-          features: p.features.slice(0, 3),
+          features: p.features.slice(0, 4),
+          description: p.description,
+          url: p.url,
         })),
       },
     });

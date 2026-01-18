@@ -53,8 +53,9 @@ CRITICAL - Your reasoning will be shown directly to users. Write like you're tal
 |-------|---------|
 | hero | Full-width banner with headline and image - for landing/discovery |
 | product-hero | Product-focused hero with image and specs - for product detail |
-| product-cards | Grid of 3-4 product cards - for browsing products |
-| comparison-table | Side-by-side product comparison - for comparing models |
+| product-cards | Grid of 3-4 product cards - for browsing products (4+ products) |
+| product-detail-cards | Rich detailed product cards with images, features, rating - for small result sets (≤3 products) |
+| comparison-table | Side-by-side product comparison with images - for comparing models |
 | specs-table | Technical specifications table - for detail-oriented users |
 | product-recommendation | Featured product with full details - for final recommendation |
 | feature-highlights | Key features showcase - for use-case exploration |
@@ -76,9 +77,13 @@ CRITICAL - Your reasoning will be shown directly to users. Write like you're tal
 1. NEVER include 'reasoning' or 'reasoning-user' blocks - they are not displayed
 2. ALWAYS include 'follow-up' block at the end
 3. NEVER place 'hero', 'product-hero', 'product-recommendation', or 'best-pick' blocks consecutively - they use similar dark visual styling and must be separated by other content blocks
-4. Match blocks to user journey stage:
+4. For product results:
+   - Use 'product-detail-cards' for small result sets (1-3 products) - shows rich cards with images, features, ratings
+   - Use 'product-cards' for larger result sets (4+ products) - shows compact grid
+   - Always include product images in comparison-table headers
+5. Match blocks to user journey stage:
    - Exploring: hero, use-case-cards, feature-highlights, follow-up
-   - Comparing: hero, comparison-table, product-cards, follow-up
+   - Comparing: hero, comparison-table, product-detail-cards, follow-up
    - Deciding: product-hero, product-recommendation, follow-up
 
 ## SPECIAL HANDLING RULES (CRITICAL - Follow These First!)
@@ -591,16 +596,16 @@ function getFallbackReasoningResult(
 ): ReasoningResult {
   const blocksByIntent: Record<string, BlockType[]> = {
     discovery: ['hero', 'use-case-cards', 'product-cards', 'follow-up'],
-    comparison: ['hero', 'comparison-table', 'product-cards', 'follow-up'],
+    comparison: ['hero', 'best-pick', 'comparison-table', 'product-detail-cards', 'follow-up'],
     'product-detail': ['product-hero', 'specs-table', 'follow-up'],
-    'use-case': ['hero', 'feature-highlights', 'product-recommendation', 'follow-up'],
+    'use-case': ['hero', 'feature-highlights', 'product-detail-cards', 'follow-up'],
     specs: ['hero', 'specs-table', 'comparison-table', 'follow-up'],
     reviews: ['hero', 'testimonials', 'product-recommendation', 'follow-up'],
-    price: ['hero', 'budget-breakdown', 'product-cards', 'follow-up'],
+    price: ['hero', 'budget-breakdown', 'product-detail-cards', 'follow-up'],
     recommendation: ['product-recommendation', 'follow-up'],
     support: ['support-triage', 'faq', 'follow-up'],
     commercial: ['hero', 'specs-table', 'comparison-table', 'follow-up'],
-    gift: ['hero', 'product-recommendation', 'product-cards', 'follow-up'],
+    gift: ['hero', 'product-recommendation', 'product-detail-cards', 'follow-up'],
     medical: ['empathy-hero', 'accessibility-specs', 'product-recommendation', 'follow-up'],
     accessibility: ['empathy-hero', 'accessibility-specs', 'product-recommendation', 'follow-up'],
   };
