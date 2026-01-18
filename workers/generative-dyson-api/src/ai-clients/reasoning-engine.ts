@@ -507,8 +507,8 @@ function ensureRequiredBlocks(blocks: BlockSelection[]): BlockSelection[] {
     type: normalizeBlockType(block.type) as BlockSelection['type'],
   }));
 
-  // Filter out any reasoning blocks
-  blocks = blocks.filter((b) => b.type !== 'reasoning' && b.type !== 'reasoning-user');
+  // Filter out any reasoning blocks (these may come from AI but aren't valid render blocks)
+  blocks = blocks.filter((b) => (b.type as string) !== 'reasoning' && (b.type as string) !== 'reasoning-user');
 
   // Prevent hero and product-recommendation from being consecutive
   blocks = separateHeroAndProductRecommendation(blocks);

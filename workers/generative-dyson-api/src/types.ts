@@ -264,7 +264,7 @@ export interface UserPersona {
 
 export type ModelRole = 'reasoning' | 'content' | 'classification' | 'validation';
 
-export type ModelProvider = 'anthropic' | 'cerebras' | 'google';
+export type ModelProvider = 'anthropic' | 'cerebras';
 
 export interface ModelConfig {
   provider: ModelProvider;
@@ -285,17 +285,12 @@ export interface ModelPreset {
 // ============================================
 
 export type SSEEvent =
-  | { event: 'generation-start'; data: { query: string; estimatedBlocks: number } }
+  | { event: 'progress'; data: { step: string; message: string; preset?: string } }
   | { event: 'classification'; data: IntentClassification }
   | { event: 'retrieval'; data: { products: number; guides: number; faqs: number; videos: number } }
-  | { event: 'reasoning-start'; data: { model: string; preset?: string } }
-  | { event: 'reasoning-step'; data: { stage: string; title: string; content: string } }
-  | { event: 'reasoning-complete'; data: { confidence: number; duration: number } }
-  | { event: 'block-start'; data: { blockType: BlockType; index: number } }
-  | { event: 'block-content'; data: { html: string; sectionStyle?: string } }
-  | { event: 'image-ready'; data: { imageId: string; url: string } }
-  | { event: 'images-complete'; data: { generated: number } }
-  | { event: 'generation-complete'; data: GenerationCompleteData }
+  | { event: 'reasoning'; data: { selectedBlocks: string[]; rationale: string; confidence: number } }
+  | { event: 'block'; data: { index: number; type: string; html: string; sectionStyle?: string } }
+  | { event: 'complete'; data: GenerationCompleteData }
   | { event: 'error'; data: { message: string; code?: string } };
 
 export interface GenerationCompleteData {
@@ -329,11 +324,6 @@ export interface Env {
   // AI API Keys
   ANTHROPIC_API_KEY: string;
   CEREBRAS_API_KEY?: string;
-  GOOGLE_AI_API_KEY: string;
-  GOOGLE_SERVICE_ACCOUNT_JSON?: string;
-  OPENAI_API_KEY?: string;
-  VERTEX_PROJECT_ID?: string;
-  VERTEX_LOCATION?: string;
 
   // DA Configuration
   DA_ORG: string;

@@ -19,7 +19,6 @@ export interface ClassificationResult {
   confidence: number;
   keywords: string[];
   needsProductImages: boolean;
-  needsLifestyleImages: boolean;
   ragFilters: RagFilters;
   // Additional context flags
   isAccessibilityQuery: boolean;
@@ -410,7 +409,6 @@ export function classifyQuery(query: string): ClassificationResult {
 
   // Determine image needs based on query type
   const needsProductImages = ['product', 'comparison', 'accessory', 'commercial'].includes(classifiedType);
-  const needsLifestyleImages = ['guide', 'general'].includes(classifiedType);
 
   return {
     type: classifiedType,
@@ -418,7 +416,6 @@ export function classifyQuery(query: string): ClassificationResult {
     confidence: Math.round(confidence * 100) / 100,
     keywords,
     needsProductImages,
-    needsLifestyleImages,
     ragFilters: RAG_CONFIGS[classifiedType],
     isAccessibilityQuery,
     isAllergyQuery,

@@ -9,3 +9,9 @@ helix-importer-ui
 *.bak
 .idea
 .playwright-mcp
+
+# Scraper cache and output
+scripts/scrape/cache/
+scripts/scrape/data/
+scripts/scrape/logs/
+scripts/scrape/state.json

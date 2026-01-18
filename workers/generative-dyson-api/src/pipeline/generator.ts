@@ -96,7 +96,8 @@ export async function generateContentAtoms(
   context: RetrievalContext,
   env: GeneratorEnv,
   sessionContext?: string,
-  preset?: string
+  preset?: string,
+  selectedAtoms?: string[]
 ): Promise<GenerationResult> {
   const { type, category } = classification;
 
@@ -104,7 +105,7 @@ export async function generateContentAtoms(
   const contextStr = buildContextString(context);
 
   // Build the generation prompt
-  const prompt = buildGenerationPrompt(query, classification, contextStr, sessionContext);
+  const prompt = buildGenerationPrompt(query, classification, contextStr, sessionContext, selectedAtoms);
 
   // Use ModelFactory for AI calls (supports Cerebras for fast content generation)
   const modelFactory = new ModelFactory(preset || env.MODEL_PRESET || 'production');
@@ -191,7 +192,8 @@ function buildGenerationPrompt(
   query: string,
   classification: ClassificationResult,
   context: string,
-  sessionContext?: string
+  sessionContext?: string,
+  selectedAtoms?: string[]
 ): string {
   const { type, category, isAccessibilityQuery, isAllergyQuery, isPetQuery, budget } = classification;
 
@@ -202,6 +204,14 @@ Product Category: ${category}
 ${context}
 
 `;
+
+  // Add selected atoms guidance from reasoning engine
+  if (selectedAtoms?.length) {
+    prompt += `\nREQUIRED CONTENT BLOCKS (from reasoning engine):
+Generate content for these specific block types: ${selectedAtoms.join(', ')}
+
+`;
+  }
 
   // Add special context flags
   if (isAccessibilityQuery) {

@@ -18,11 +18,6 @@ export interface Env extends DAEnv {
   DB: D1Database;
   ANTHROPIC_API_KEY: string;
   CEREBRAS_API_KEY?: string;
-  GOOGLE_AI_API_KEY: string;
-  GOOGLE_SERVICE_ACCOUNT_JSON: string;
-  OPENAI_API_KEY: string;
-  VERTEX_PROJECT_ID: string;
-  VERTEX_LOCATION: string;
   MODEL_PRESET?: string;
   DEBUG?: string;
 }
@@ -117,13 +112,6 @@ async function handleStream(request: Request, env: Env, ctx: ExecutionContext): 
   // Cerebras API key is optional - fallback to Anthropic if not configured
   if (!env.CEREBRAS_API_KEY && env.DEBUG === 'true') {
     console.warn('[API] CEREBRAS_API_KEY not configured, will use Anthropic fallback');
-  }
-
-  if (!env.GOOGLE_AI_API_KEY) {
-    return new Response(JSON.stringify({ error: 'GOOGLE_AI_API_KEY not configured' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
-    });
   }
 
   // Get or create session for personalization
@@ -333,7 +321,7 @@ function servePlaceholderImage(path: string): Response {
 
 interface IndexRecord {
   id: string;
-  type: 'product' | 'support' | 'faq' | 'guide' | 'video' | 'tech';
+  type: 'product' | 'support' | 'faq' | 'guide' | 'video' | 'tech' | 'chunk';
   text: string;
   metadata: Record<string, string>;
 }
@@ -433,6 +421,74 @@ async function handleIndex(request: Request, env: Env): Promise<Response> {
       });
     }
 
+    // Fetch support articles from D1
+    const support = await env.DB.prepare(
+      'SELECT id, title, category, subcategory, description, solution, symptoms, inferred_product_line, url FROM support_articles'
+    ).all<{ id: number; title: string; category: string; subcategory: string; description: string; solution: string; symptoms: string; inferred_product_line: string; url: string }>();
+
+    for (const s of support.results || []) {
+      const text = [
+        `Support: ${s.title}`,
+        s.category ? `Category: ${s.category}` : '',
+        s.subcategory ? `Subcategory: ${s.subcategory}` : '',
+        s.description,
+        s.symptoms ? `Symptoms: ${s.symptoms}` : '',
+        s.solution?.substring(0, 500), // Truncate solution for embedding
+      ].filter(Boolean).join('. ');
+
+      const shortId = `s:${s.id}`;
+
+      records.push({
+        id: shortId,
+        type: 'support',
+        text,
+        metadata: {
+          id: String(s.id),
+          title: s.title || '',
+          category: s.category || '',
+          subcategory: s.subcategory || '',
+          productLine: s.inferred_product_line || '',
+          url: s.url || '',
+        },
+      });
+    }
+
+    // Fetch RAG chunks from D1
+    const chunks = await env.DB.prepare(
+      'SELECT id, content, chunk_type, source_type, source_id, source_url, metadata FROM rag_chunks'
+    ).all<{ id: string; content: string; chunk_type: string; source_type: string; source_id: string; source_url: string; metadata: string }>();
+
+    for (const c of chunks.results || []) {
+      // Use content directly for embedding - it's already chunked
+      const text = c.content?.substring(0, 500) || ''; // Truncate for embedding
+
+      // RAG chunk IDs are UUIDs, shorten for Vectorize
+      const shortId = `r:${c.id.substring(0, 50)}`;
+
+      let parsedMetadata: Record<string, string> = {};
+      try {
+        parsedMetadata = c.metadata ? JSON.parse(c.metadata) : {};
+      } catch {
+        // Ignore parse errors
+      }
+
+      records.push({
+        id: shortId,
+        type: 'tech' as const, // Use 'tech' for rag chunks
+        text,
+        metadata: {
+          chunkId: c.id,
+          chunkType: c.chunk_type || '',
+          sourceType: c.source_type || '',
+          sourceId: c.source_id || '',
+          sourceUrl: c.source_url || '',
+          name: parsedMetadata.name || '',
+          title: parsedMetadata.title || '',
+          category: parsedMetadata.category || '',
+        },
+      });
+    }
+
     // Generate embeddings in batches (Workers AI limit is 100 per call)
     const BATCH_SIZE = 100;
     let indexed = 0;
@@ -464,6 +520,8 @@ async function handleIndex(request: Request, env: Env): Promise<Response> {
       products: products.results?.length || 0,
       guides: guides.results?.length || 0,
       faqs: faqs.results?.length || 0,
+      support: support.results?.length || 0,
+      chunks: chunks.results?.length || 0,
     }), { headers: corsHeaders });
 
   } catch (error) {

@@ -9,13 +9,14 @@
  * The script creates embeddings using Workers AI and upserts to Vectorize.
  */
 
-import { readFileSync, writeFileSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const contentDir = join(__dirname, '../../content');
+const scrapedDir = join(__dirname, '../scrape/data');
 const outputFile = join(__dirname, 'vectorize-data.json');
 
 // Vectorize configuration
@@ -190,6 +191,145 @@ function prepareDocuments() {
 }
 
 /**
+ * Load and prepare scraped content for vectorization
+ * This supplements the static content with dynamically scraped data
+ */
+function prepareScrapedDocuments() {
+  const documents = [];
+
+  // Check if scraped data exists
+  const chunksFile = join(scrapedDir, 'vectorize-chunks.json');
+  if (existsSync(chunksFile)) {
+    console.log('Loading pre-chunked scraped data...');
+    const chunks = JSON.parse(readFileSync(chunksFile, 'utf-8'));
+    for (const chunk of chunks) {
+      documents.push({
+        id: `scraped-${chunk.id}`,
+        text: chunk.text,
+        metadata: {
+          ...chunk.metadata,
+          source: 'scraped',
+        },
+      });
+    }
+    return documents;
+  }
+
+  // Otherwise, load raw scraped data files
+  console.log('Loading raw scraped data files...');
+
+  // Scraped products
+  const productsFile = join(scrapedDir, 'scraped-products.json');
+  if (existsSync(productsFile)) {
+    const products = JSON.parse(readFileSync(productsFile, 'utf-8'));
+    for (const product of products) {
+      const text = [
+        `Product: ${product.name}`,
+        `Category: ${product.category}`,
+        product.series ? `Series: ${product.series}` : '',
+        product.description,
+        product.feature_tags ? `Features: ${product.feature_tags}` : '',
+      ].filter(Boolean).join('. ');
+
+      documents.push({
+        id: `scraped-product-${product.sku || Date.now()}`,
+        text,
+        metadata: {
+          type: 'product',
+          source: 'scraped',
+          sku: product.sku,
+          name: product.name,
+          category: product.category,
+          price: product.price,
+          source_url: product.source_url,
+        },
+      });
+    }
+  }
+
+  // Scraped FAQs
+  const faqsFile = join(scrapedDir, 'scraped-faqs.json');
+  if (existsSync(faqsFile)) {
+    const faqs = JSON.parse(readFileSync(faqsFile, 'utf-8'));
+    for (const faq of faqs) {
+      const text = [
+        `FAQ: ${faq.question}`,
+        `Answer: ${faq.answer}`,
+        faq.category ? `Category: ${faq.category}` : '',
+      ].filter(Boolean).join('. ');
+
+      documents.push({
+        id: `scraped-faq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        text,
+        metadata: {
+          type: 'faq',
+          source: 'scraped',
+          question: faq.question,
+          category: faq.category,
+          topic_tags: faq.topic_tags,
+          source_url: faq.source_url,
+        },
+      });
+    }
+  }
+
+  // Scraped support articles
+  const supportFile = join(scrapedDir, 'scraped-support.json');
+  if (existsSync(supportFile)) {
+    const support = JSON.parse(readFileSync(supportFile, 'utf-8'));
+    for (const article of support) {
+      const text = [
+        `Support: ${article.title}`,
+        article.symptoms ? `Symptoms: ${article.symptoms}` : '',
+        article.solution,
+      ].filter(Boolean).join('. ');
+
+      documents.push({
+        id: `scraped-support-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        text,
+        metadata: {
+          type: 'support',
+          source: 'scraped',
+          title: article.title,
+          category: article.category,
+          source_url: article.source_url,
+        },
+      });
+    }
+  }
+
+  // Scraped guides
+  const guidesFile = join(scrapedDir, 'scraped-guides.json');
+  if (existsSync(guidesFile)) {
+    const guides = JSON.parse(readFileSync(guidesFile, 'utf-8'));
+    for (const guide of guides) {
+      const text = [
+        `Guide: ${guide.title}`,
+        guide.surface_type ? `Surface: ${guide.surface_type}` : '',
+        guide.difficulty ? `Difficulty: ${guide.difficulty}` : '',
+        guide.time_minutes ? `Time: ${guide.time_minutes} minutes` : '',
+        guide.steps_json || '',
+      ].filter(Boolean).join('. ');
+
+      documents.push({
+        id: `scraped-guide-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        text,
+        metadata: {
+          type: 'guide',
+          source: 'scraped',
+          title: guide.title,
+          surface_type: guide.surface_type,
+          difficulty: guide.difficulty,
+          source_url: guide.source_url,
+        },
+      });
+    }
+  }
+
+  return documents;
+}
+
+/**
  * Generate the vectorize worker code that can be deployed to seed the index
  */
 function generateWorkerCode(documents) {
@@ -238,19 +378,38 @@ export default {
 }
 
 // Main execution
-const documents = prepareDocuments();
+const staticDocuments = prepareDocuments();
+const scrapedDocuments = prepareScrapedDocuments();
+const documents = [...staticDocuments, ...scrapedDocuments];
 
 // Output summary
 console.log('Vectorize Document Summary:');
 console.log('---------------------------');
-const typeCounts = documents.reduce((acc, doc) => {
+console.log('Static content:');
+const staticCounts = staticDocuments.reduce((acc, doc) => {
   acc[doc.metadata.type] = (acc[doc.metadata.type] || 0) + 1;
   return acc;
 }, {});
-Object.entries(typeCounts).forEach(([type, count]) => {
+Object.entries(staticCounts).forEach(([type, count]) => {
   console.log(`  ${type}: ${count} documents`);
 });
-console.log(`  Total: ${documents.length} documents`);
+console.log(`  Subtotal: ${staticDocuments.length} documents`);
+console.log('');
+
+if (scrapedDocuments.length > 0) {
+  console.log('Scraped content:');
+  const scrapedCounts = scrapedDocuments.reduce((acc, doc) => {
+    acc[doc.metadata.type] = (acc[doc.metadata.type] || 0) + 1;
+    return acc;
+  }, {});
+  Object.entries(scrapedCounts).forEach(([type, count]) => {
+    console.log(`  ${type}: ${count} documents`);
+  });
+  console.log(`  Subtotal: ${scrapedDocuments.length} documents`);
+  console.log('');
+}
+
+console.log(`Total: ${documents.length} documents`);
 console.log('');
 
 // Write documents to JSON for review/manual upload

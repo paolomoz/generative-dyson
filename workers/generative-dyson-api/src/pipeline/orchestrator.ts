@@ -7,23 +7,24 @@ import { classifyQuery, type ClassificationResult } from './classifier';
 import { retrieveContext, type RetrievalContext } from './retriever';
 import { generateContentAtoms, type GenerationResult } from './generator';
 import { renderBlocks, type RenderedBlock } from './renderer';
-import { generateImages, extractImageRequests, type GeneratedImage } from '../ai-clients/imagen';
+import { analyzeAndSelectBlocks } from '../ai-clients/reasoning-engine';
 import { type Session, buildSessionContext } from '../lib/session';
+import type { IntentType, Env as TypesEnv } from '../types';
 
 export interface Env {
   DB: D1Database;
   IMAGES: R2Bucket;
   CACHE: KVNamespace;
+  ANALYTICS: KVNamespace;
   VECTORIZE: VectorizeIndex;
   AI: Ai;
   ANTHROPIC_API_KEY: string;
   CEREBRAS_API_KEY?: string;
-  GOOGLE_AI_API_KEY: string;
-  GOOGLE_SERVICE_ACCOUNT_JSON?: string;
-  VERTEX_PROJECT_ID?: string;
-  VERTEX_LOCATION?: string;
   MODEL_PRESET?: string;
   DEBUG?: string;
+  // DA Configuration (optional in orchestrator, required for persistence)
+  DA_ORG?: string;
+  DA_REPO?: string;
 }
 
 export interface PipelineOptions {
@@ -128,11 +129,108 @@ export async function runPipeline(
       },
     });
 
-    // Phase 3: Content Generation
+    // Stage 3: Deep Reasoning (Claude Opus)
+    await stream.write({
+      event: 'progress',
+      data: { step: 'reasoning', message: 'Analyzing best approach...' },
+    });
+
+    // Map classification type to IntentType for reasoning engine
+    const typeToIntentMap: Record<string, IntentType> = {
+      product: 'recommendation',
+      comparison: 'comparison',
+      support: 'support',
+      accessory: 'product-detail',
+      guide: 'use-case',
+      commercial: 'commercial',
+      general: 'discovery',
+    };
+
+    // Convert ClassificationResult to IntentClassification format for reasoning engine
+    const intentForReasoning = {
+      intentType: typeToIntentMap[classification.type] || 'discovery' as IntentType,
+      confidence: classification.confidence,
+      entities: {
+        products: classification.keywords.filter(k => /v\d+|gen5|supersonic|airwrap|purifier/i.test(k)),
+        useCases: classification.keywords.filter(k => /pet|allergy|clean|floor|hair/i.test(k)),
+        features: classification.keywords.filter(k => /hepa|suction|runtime|battery/i.test(k)),
+        priceRange: classification.budget ? `£${classification.budget}` : undefined,
+      },
+      journeyStage: 'exploring' as const,
+    };
+
+    // Convert RetrievalContext to RAGContext format for reasoning engine
+    const ragContextForReasoning = {
+      relevantProducts: context.products.map(p => ({
+        id: p.sku,
+        sku: p.sku,
+        name: p.name,
+        category: classification.category,
+        series: p.series || '',
+        price: p.price,
+        tagline: p.description?.slice(0, 100),
+        description: p.description,
+        features: p.features || [],
+      })),
+      relevantGuides: context.guides.map(g => ({
+        id: g.id,
+        title: g.title,
+        surfaceType: g.surfaceType,
+        difficulty: g.difficulty,
+      })),
+      relevantFaqs: context.faqs.map(f => ({
+        id: f.id,
+        question: f.question,
+        answer: f.answer,
+        category: f.category,
+      })),
+      relevantVideos: context.videos.map(v => ({
+        id: v.id,
+        title: v.title,
+        url: v.thumbnailUrl,
+      })),
+      relevantAccessories: context.accessories.map(a => ({
+        id: a.sku,
+        name: a.name,
+        type: 'accessory' as const,
+        price: a.price,
+        description: a.category,
+        compatibility: a.compatibleProducts,
+      })),
+      contentSummary: {
+        productCount: context.products.length,
+        guideCount: context.guides.length,
+        faqCount: context.faqs.length,
+        videoCount: context.videos.length,
+      },
+    };
+
+    const reasoning = await analyzeAndSelectBlocks(
+      query,
+      intentForReasoning,
+      ragContextForReasoning,
+      env as unknown as TypesEnv,
+      undefined, // sessionContext for reasoning (optional)
+      preset
+    );
+
+    await stream.write({
+      event: 'reasoning',
+      data: {
+        selectedBlocks: reasoning.selectedBlocks.map(b => b.type),
+        rationale: reasoning.reasoning.finalDecision,
+        confidence: reasoning.confidence,
+      },
+    });
+
+    // Stage 4: Content Generation (using reasoning output)
     await stream.write({
       event: 'progress',
       data: { step: 'generation', message: 'Creating personalized content...' },
     });
+
+    // Extract selected atom types from reasoning
+    const selectedAtoms = reasoning.selectedBlocks.map(b => b.type);
 
     const generation = await generateContentAtoms(
       query,
@@ -145,34 +243,11 @@ export async function runPipeline(
         DEBUG: env.DEBUG,
       },
       sessionContext,
-      preset
+      preset,
+      selectedAtoms
     );
 
-    await stream.write({
-      event: 'generation',
-      data: {
-        title: generation.title,
-        description: generation.description,
-        slug: generation.slug,
-        atomCount: generation.atoms.length,
-      },
-    });
-
-    // Phase 4: Layout Selection (built into generation for now)
-    await stream.write({
-      event: 'progress',
-      data: { step: 'layout', message: 'Designing page layout...' },
-    });
-
-    await stream.write({
-      event: 'layout',
-      data: {
-        type: classification.type,
-        atomTypes: generation.atoms.map(a => a.type),
-      },
-    });
-
-    // Phase 5: Block Rendering
+    // Stage 5: Block Rendering
     await stream.write({
       event: 'progress',
       data: { step: 'rendering', message: 'Building page blocks...' },
@@ -197,55 +272,7 @@ export async function runPipeline(
       });
     }
 
-    // Phase 6: Image Generation (lifestyle images only, not product images)
-    if (classification.needsLifestyleImages) {
-      await stream.write({
-        event: 'progress',
-        data: { step: 'images', message: 'Generating lifestyle images...' },
-      });
-
-      await stream.write({
-        event: 'images-started',
-        data: { count: 0 },
-      });
-
-      // Extract image requests from atoms
-      const imageRequests = extractImageRequests(generation.atoms, generation.slug);
-
-      if (imageRequests.length > 0) {
-        await stream.write({
-          event: 'images-started',
-          data: { count: imageRequests.length },
-        });
-
-        // Generate images (runs in background, streams updates)
-        const generatedImages = await generateImages(imageRequests, {
-          GOOGLE_SERVICE_ACCOUNT_JSON: env.GOOGLE_SERVICE_ACCOUNT_JSON,
-          VERTEX_PROJECT_ID: env.VERTEX_PROJECT_ID,
-          VERTEX_LOCATION: env.VERTEX_LOCATION,
-          IMAGES: env.IMAGES,
-        }, imageBaseUrl);
-
-        // Stream each generated image
-        for (const img of generatedImages) {
-          await stream.write({
-            event: 'image-ready',
-            data: {
-              id: img.id,
-              url: img.url,
-              type: img.type,
-            },
-          });
-        }
-
-        await stream.write({
-          event: 'images-complete',
-          data: { generated: generatedImages.length },
-        });
-      }
-    }
-
-    // Phase 7: Complete
+    // Stage 6: Complete
     await stream.write({
       event: 'complete',
       data: {

@@ -187,9 +187,6 @@ export class ModelFactory {
       case 'cerebras':
         response = await this.callCerebras(config, messages, env);
         break;
-      case 'google':
-        response = await this.callGoogle(config, messages, env);
-        break;
       default:
         throw new Error(`Unknown provider: ${config.provider}`);
     }
@@ -308,24 +305,6 @@ export class ModelFactory {
         outputTokens: data.usage.completion_tokens,
       },
     };
-  }
-
-  /**
-   * Call Google Gemini API (placeholder for future use)
-   */
-  private async callGoogle(
-    config: ModelConfig,
-    messages: Message[],
-    env: Env
-  ): Promise<ModelResponse> {
-    // Placeholder for Google Gemini integration
-    // Falls back to Anthropic for now
-    console.warn('[ModelFactory] Google provider not implemented, falling back to Anthropic');
-    return this.callAnthropic(
-      { ...config, provider: 'anthropic', model: 'claude-sonnet-4-5-20250929' },
-      messages,
-      env
-    );
   }
 
   /**
