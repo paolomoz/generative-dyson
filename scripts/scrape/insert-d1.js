@@ -269,7 +269,7 @@ function generateProductSQL(product) {
     'sku', 'url_slug', 'name', 'subtitle', 'category', 'subcategory', 'series',
     'price', 'original_price', 'price_tier', 'on_sale', 'discount_percent',
     'description', 'short_description', 'key_benefits', 'features',
-    'feature_tags', 'use_cases', 'specs', 'url', 'extracted_at'
+    'feature_tags', 'use_cases', 'specs', 'product_image', 'url', 'extracted_at'
   ];
 
   const values = [
@@ -292,6 +292,7 @@ function generateProductSQL(product) {
     escapeSQL(Array.isArray(product.featureTags) ? product.featureTags.join(',') : product.featureTags),
     escapeSQL(Array.isArray(product.useCases) ? product.useCases.join(',') : product.useCases),
     escapeSQL(JSON.stringify(product.specs || {})),
+    escapeSQL(product.productImage),
     escapeSQL(product.sourceUrl),
     escapeSQL(product.extractedAt),
   ];

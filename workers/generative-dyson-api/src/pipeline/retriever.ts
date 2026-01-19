@@ -217,20 +217,10 @@ async function retrieveProducts(
   const seriesMatches = extractProductSeries(keywords);
 
   // Build SQL query with filters
-  // Use 'card' type first (listing page images), fallback to 'hero'
-  // Join on url_slug (listing pages use URL slugs, not part numbers)
+  // product_image is stored directly on the products table (first carousel image)
   let sql = `
-    SELECT p.*, pi.image_url, pi.image_type, pi.alt_text
+    SELECT p.*
     FROM products p
-    LEFT JOIN (
-      SELECT sku, image_url, image_type, alt_text,
-        ROW_NUMBER() OVER (
-          PARTITION BY sku
-          ORDER BY CASE image_type WHEN 'card' THEN 1 WHEN 'hero' THEN 2 ELSE 3 END
-        ) as rn
-      FROM product_images
-      WHERE image_type IN ('card', 'hero')
-    ) pi ON p.url_slug = pi.sku AND pi.rn = 1
     WHERE 1=1
   `;
   const params: (string | number)[] = [];
@@ -290,42 +280,13 @@ async function retrieveProducts(
       features: row.features ? JSON.parse(row.features as string) : [],
       featureTags: row.feature_tags as string || '',
       specs: row.specs ? JSON.parse(row.specs as string) : {},
-      images: row.image_url ? [{
-        url: row.image_url as string,
-        type: row.image_type as 'hero' | 'gallery' | 'lifestyle' | 'detail' | 'card',
-        altText: row.alt_text as string | undefined,
+      images: row.product_image ? [{
+        url: row.product_image as string,
+        type: 'gallery' as const,
+        altText: row.name as string,
       }] : [],
       url: row.url as string | undefined,
     }));
-
-    // Fallback: For products without images, try to find images by matching product name in alt_text
-    const productsWithoutImages = products.filter(p => p.images.length === 0);
-    if (productsWithoutImages.length > 0) {
-      await Promise.all(
-        productsWithoutImages.map(async (product) => {
-          try {
-            // Search for images where alt_text contains the product name (partial match)
-            const fallbackResult = await env.DB.prepare(`
-              SELECT image_url, image_type, alt_text
-              FROM product_images
-              WHERE alt_text LIKE ? OR alt_text LIKE ?
-              ORDER BY CASE image_type WHEN 'card' THEN 1 WHEN 'hero' THEN 2 ELSE 3 END
-              LIMIT 1
-            `).bind(`%${product.name}%`, `%${product.series || ''}%`).first<Record<string, unknown>>();
-
-            if (fallbackResult?.image_url) {
-              product.images = [{
-                url: fallbackResult.image_url as string,
-                type: fallbackResult.image_type as 'hero' | 'gallery' | 'lifestyle' | 'detail' | 'card',
-                altText: fallbackResult.alt_text as string | undefined,
-              }];
-            }
-          } catch {
-            // Ignore fallback errors
-          }
-        })
-      );
-    }
 
     return products;
   } catch (error) {

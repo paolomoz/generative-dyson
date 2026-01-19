@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS products (
   warranty_years INTEGER DEFAULT 2,
   in_stock BOOLEAN DEFAULT 1,
   product_line TEXT DEFAULT 'consumer',  -- 'consumer', 'commercial'
+  product_image TEXT,            -- Primary carousel image URL
   url TEXT,
   extracted_at TEXT,             -- When data was scraped
   created_at TEXT DEFAULT (datetime('now')),
