@@ -67,6 +67,35 @@ export const config = {
         /\/floorcare\/.+\/reviews\/?$/,
       ],
     },
+    // Informational pages (technology, features, overview - NOT purchasable products)
+    informational: {
+      patterns: [
+        /\/overview\/?$/,
+        /\/technology\/?$/,
+        /\/features\/?$/,
+        /\/stories\/?$/,
+        /\/how-to-use\/?$/,
+        /\/owners\/?$/,
+        /\/app\/?$/,
+        /\/education\/?$/,
+        /\/engineering\/?$/,
+        /\/comparison\/?$/,
+        /\/thank-you\/?$/,
+        /\/legacy\/?$/,
+        /\/frequently-asked-questions\/?$/,
+        /\/all\/?$/,  // All-variants listing pages
+        /\/help-me-choose\/tool\/?$/,
+        /\/CADR\/?$/,
+        /-overview\d*\/?$/,  // e.g., /dyson-corrale-straightener-overview1
+        /-features\/?$/,
+        /-technology\/?$/,
+        /-performance\/?$/,
+        /-app\/?$/,
+        /-case-study\/?$/,
+        /\/accessories-tools\/?$/,  // Accessory landing pages
+        /\/stylists\/professional-accessories\/?$/,
+      ],
+    },
     // Product detail pages (individual products)
     product: {
       patterns: [
@@ -76,7 +105,7 @@ export const config = {
         /\/lighting\/.+\/.+/,
         /\/floorcare\/.+\/.+/,
       ],
-      // Exclude listing pages and review pages
+      // Exclude listing pages, review pages, and informational pages
       excludePatterns: [
         /\/vacuum-cleaners\/cordless\/?$/,
         /\/vacuum-cleaners\/upright\/?$/,
@@ -97,6 +126,31 @@ export const config = {
         /\/floorcare\/?$/,
         /\/reviews\/?$/,  // Exclude review pages (handled separately)
         /\?.*$/,  // Query strings (filters, pagination)
+        // Informational page patterns
+        /\/overview\/?$/,
+        /\/technology\/?$/,
+        /\/features\/?$/,
+        /\/stories\/?$/,
+        /\/how-to-use\/?$/,
+        /\/owners\/?$/,
+        /\/app\/?$/,
+        /\/education\/?$/,
+        /\/engineering\/?$/,
+        /\/comparison\/?$/,
+        /\/thank-you\/?$/,
+        /\/legacy\/?$/,
+        /\/frequently-asked-questions\/?$/,
+        /\/all\/?$/,
+        /\/help-me-choose\/tool\/?$/,
+        /\/CADR\/?$/,
+        /-overview\d*\/?$/,
+        /-features\/?$/,
+        /-technology\/?$/,
+        /-performance\/?$/,
+        /-app\/?$/,
+        /-case-study\/?$/,
+        /\/accessories-tools\/?$/,
+        /\/stylists\/professional-accessories\/?$/,
       ],
     },
     support: {

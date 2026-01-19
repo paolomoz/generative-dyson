@@ -19,6 +19,31 @@ import { config, classifyUrl } from './config.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const BASE_URL = 'https://www.dyson.co.uk';
+
+/**
+ * Resolve a potentially relative URL to an absolute URL
+ * @param {string} url - The URL to resolve (may be relative or absolute)
+ * @returns {string|null} - The absolute URL or null if input is falsy
+ */
+function resolveUrl(url) {
+  if (!url) return null;
+  // Already absolute
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    return url;
+  }
+  // Protocol-relative
+  if (url.startsWith('//')) {
+    return 'https:' + url;
+  }
+  // Relative URL - prefix with base
+  if (url.startsWith('/')) {
+    return BASE_URL + url;
+  }
+  // Relative without leading slash
+  return BASE_URL + '/' + url;
+}
+
 /**
  * Resolve config paths relative to script directory
  */
@@ -59,7 +84,7 @@ function extractProduct($, url) {
       const href = $(a).attr('href');
       if (href && pattern.test(href)) {
         links.push({
-          url: href,
+          url: resolveUrl(href),
           text: $(a).text().trim() || '',
         });
       }
@@ -289,15 +314,18 @@ function extractProduct($, url) {
   const imageSelector = '.product-gallery img, [data-testid="product-image"], .gallery img, picture img, .product-image img';
   $(imageSelector).each((_, img) => {
     const src = $(img).attr('src') || $(img).attr('data-src') || $(img).attr('data-lazy-src');
-    if (src && !images.includes(src) && !src.includes('data:image')) {
-      images.push(src);
+    if (src && !src.includes('data:image')) {
+      const resolvedSrc = resolveUrl(src);
+      if (resolvedSrc && !images.includes(resolvedSrc)) {
+        images.push(resolvedSrc);
+      }
     }
   });
 
   // Hero/main image
   const heroImg = $('.hero-image img, .product-hero img, [data-testid="hero-image"], .product-hero__image img, .main-product-image img').first();
   if (heroImg.length) {
-    const heroSrc = heroImg.attr('src');
+    const heroSrc = resolveUrl(heroImg.attr('src'));
     if (heroSrc && !images.includes(heroSrc)) {
       images.unshift(heroSrc);
     }
@@ -359,13 +387,16 @@ function extractProduct($, url) {
   const seenDownloadUrls = new Set();
   $('a[href*=".pdf"], a[download]').each((_, a) => {
     const href = $(a).attr('href');
-    if (href && !seenDownloadUrls.has(href)) {
-      seenDownloadUrls.add(href);
-      downloadLinks.push({
-        url: href,
-        text: $(a).text().trim() || 'Download',
-        type: href.includes('.pdf') ? 'pdf' : 'other',
-      });
+    if (href) {
+      const resolvedHref = resolveUrl(href);
+      if (resolvedHref && !seenDownloadUrls.has(resolvedHref)) {
+        seenDownloadUrls.add(resolvedHref);
+        downloadLinks.push({
+          url: resolvedHref,
+          text: $(a).text().trim() || 'Download',
+          type: href.includes('.pdf') ? 'pdf' : 'other',
+        });
+      }
     }
   });
 
@@ -681,6 +712,166 @@ function extractSupport($, url) {
 }
 
 /**
+ * Extract informational page data using Cheerio
+ * (technology pages, features, overview, stories, etc.)
+ * @param {cheerio.CheerioAPI} $ - Cheerio instance
+ * @param {string} url - Source URL
+ * @returns {Object} - Extracted informational data
+ */
+function extractInformational($, url) {
+  const getText = (selector) => {
+    const el = $(selector).first();
+    return el.length ? el.text().trim() : null;
+  };
+
+  const getAttr = (selector, attr) => {
+    const el = $(selector).first();
+    return el.length ? el.attr(attr) : null;
+  };
+
+  // Extract title
+  const title = getText('.product-hero__line1') ||
+               getText('.hero__title') ||
+               getText('[data-testid="page-title"]') ||
+               getText('h1');
+
+  const subtitle = getText('.product-hero__line2') ||
+                  getText('.hero__subtitle') ||
+                  getText('[data-testid="page-subtitle"]');
+
+  // Extract description
+  const description = getText('.product-description') ||
+                     getText('[data-testid="description"]') ||
+                     getAttr('meta[name="description"]', 'content');
+
+  // Determine page subtype from URL
+  let pageSubtype = 'general';
+  if (url.includes('/technology')) pageSubtype = 'technology';
+  else if (url.includes('/features')) pageSubtype = 'features';
+  else if (url.includes('/overview')) pageSubtype = 'overview';
+  else if (url.includes('/stories')) pageSubtype = 'stories';
+  else if (url.includes('/how-to')) pageSubtype = 'how-to';
+  else if (url.includes('/owners')) pageSubtype = 'owners';
+  else if (url.includes('/app')) pageSubtype = 'app';
+  else if (url.includes('/all')) pageSubtype = 'all-variants';
+  else if (url.includes('/comparison')) pageSubtype = 'comparison';
+  else if (url.includes('/education')) pageSubtype = 'education';
+  else if (url.includes('frequently-asked-questions')) pageSubtype = 'faq';
+  else if (url.includes('-case-study')) pageSubtype = 'case-study';
+  else if (url.includes('accessories')) pageSubtype = 'accessories';
+
+  // Infer related product line from URL
+  let relatedProductLine = null;
+  const productPatterns = /\/(supersonic|airwrap|corrale|airstrait|v\d+|gen5detect|purifier|humidif|lightcycle|solarcycle|360-vis-nav)/i;
+  const match = url.match(productPatterns);
+  if (match) {
+    relatedProductLine = match[1].toUpperCase().replace(/-/g, ' ');
+  }
+
+  // Extract main content sections
+  const contentSections = [];
+  const seenContent = new Set();
+
+  // Dyson hero carousel sections (main feature highlights)
+  $('.hero-carousel__text-container, .js-hero-carousel-text').each((_, el) => {
+    const $el = $(el);
+    const sectionTitle = $el.find('h3, h4').first().text().trim();
+    const sectionText = $el.find('div > p, p').first().text().trim();
+
+    if (sectionTitle && sectionTitle.length > 5 && !seenContent.has(sectionTitle.toLowerCase())) {
+      seenContent.add(sectionTitle.toLowerCase());
+      contentSections.push({
+        title: sectionTitle,
+        text: sectionText || null,
+      });
+    }
+  });
+
+  // Generic content sections
+  $('section, .content-section, [class*="section"]').each((_, section) => {
+    const $section = $(section);
+    const sectionTitle = $section.find('h2, h3').first().text().trim();
+    const sectionText = $section.find('p').first().text().trim();
+
+    if (sectionTitle && sectionTitle.length > 5 && sectionTitle.length < 200 && !seenContent.has(sectionTitle.toLowerCase())) {
+      seenContent.add(sectionTitle.toLowerCase());
+      contentSections.push({
+        title: sectionTitle,
+        text: sectionText && sectionText.length > 20 ? sectionText : null,
+      });
+    }
+  });
+
+  // Extract key points/bullets
+  const keyPoints = [];
+  const bulletSelectors = [
+    '.key-features li',
+    '.feature-list li',
+    '.benefits li',
+    '[class*="reasons"] li',
+    '.highlights li',
+  ];
+  for (const sel of bulletSelectors) {
+    $(sel).each((_, el) => {
+      const text = $(el).text().trim();
+      if (text && text.length > 10 && text.length < 300 && !keyPoints.includes(text)) {
+        keyPoints.push(text);
+      }
+    });
+    if (keyPoints.length > 0) break;
+  }
+
+  // Extract images (for context)
+  const images = [];
+  $('.hero-image img, .product-hero img, picture img, .gallery img').each((_, img) => {
+    const src = $(img).attr('src') || $(img).attr('data-src');
+    if (src && !src.includes('data:image')) {
+      const resolvedSrc = resolveUrl(src);
+      if (resolvedSrc && !images.includes(resolvedSrc)) {
+        images.push(resolvedSrc);
+      }
+    }
+  });
+
+  // For "all variants" pages, try to extract variant list
+  const variants = [];
+  if (pageSubtype === 'all-variants') {
+    $('.variant-card, .color-option, [data-variant], .product-tile').each((_, el) => {
+      const $el = $(el);
+      const variantName = $el.find('h3, .variant-name, .product-name').first().text().trim() ||
+                         $el.attr('aria-label') ||
+                         $el.attr('data-variant');
+      const variantUrl = resolveUrl($el.find('a[href]').first().attr('href'));
+      if (variantName && !variants.some(v => v.name === variantName)) {
+        variants.push({ name: variantName, url: variantUrl });
+      }
+    });
+  }
+
+  // Determine category from URL
+  let category = 'general';
+  if (url.includes('vacuum') || url.includes('floorcare')) category = 'vacuum-cleaners';
+  else if (url.includes('air-treatment') || url.includes('purifier')) category = 'air-treatment';
+  else if (url.includes('hair-care') || url.includes('hair')) category = 'hair-care';
+  else if (url.includes('lighting')) category = 'lighting';
+
+  return {
+    title,
+    subtitle,
+    description,
+    pageSubtype,
+    category,
+    relatedProductLine,
+    contentSections: contentSections.slice(0, 20),
+    keyPoints: keyPoints.slice(0, 15),
+    variants: variants.slice(0, 30),
+    images: images.slice(0, 5),
+    sourceUrl: url,
+    extractedAt: new Date().toISOString(),
+  };
+}
+
+/**
  * Extract listing page data using Cheerio
  * @param {cheerio.CheerioAPI} $ - Cheerio instance
  * @param {string} url - Source URL
@@ -708,7 +899,7 @@ function extractListing($, url) {
     const $card = $(card);
 
     const link = $card.find('a[href]').first();
-    const productUrl = link.attr('href');
+    const productUrl = resolveUrl(link.attr('href'));
     const name = $card.find('h2, h3, .product-name, .product-title, [class*="title"]').first().text().trim();
 
     let price = null;
@@ -719,7 +910,7 @@ function extractListing($, url) {
     }
 
     const img = $card.find('img').first();
-    const image = img.attr('src') || img.attr('data-src');
+    const image = resolveUrl(img.attr('src') || img.attr('data-src'));
 
     const badges = $card.find('.badge, .tag, [class*="badge"]').map((_, el) => $(el).text().trim()).get();
 
@@ -977,6 +1168,66 @@ function toRAGChunks(product) {
 }
 
 /**
+ * Generate RAG chunks from informational page data
+ */
+function toInformationalRAGChunks(data) {
+  const chunks = [];
+  const baseMetadata = {
+    title: data.title,
+    pageSubtype: data.pageSubtype,
+    category: data.category,
+    relatedProductLine: data.relatedProductLine,
+    sourceUrl: data.sourceUrl,
+  };
+
+  // Main overview chunk
+  if (data.title && data.description) {
+    chunks.push({
+      content: sanitizeChunkText(`${data.title}${data.subtitle ? ' - ' + data.subtitle : ''}\n\n${data.description}`),
+      chunkType: 'informational-overview',
+      metadata: baseMetadata,
+    });
+  }
+
+  // Content sections chunk (technology explanations, feature details)
+  if (data.contentSections && data.contentSections.length > 0) {
+    const sectionsText = data.contentSections
+      .filter(s => s.text)
+      .map(s => `${s.title}\n${s.text}`)
+      .join('\n\n');
+
+    if (sectionsText.length > 50) {
+      chunks.push({
+        content: sanitizeChunkText(`${data.title} - ${data.pageSubtype}:\n\n${sectionsText}`),
+        chunkType: 'informational-content',
+        metadata: baseMetadata,
+      });
+    }
+  }
+
+  // Key points chunk
+  if (data.keyPoints && data.keyPoints.length > 0) {
+    chunks.push({
+      content: sanitizeChunkText(`${data.title} - Key Points:\n${data.keyPoints.map(p => '• ' + p).join('\n')}`),
+      chunkType: 'informational-highlights',
+      metadata: baseMetadata,
+    });
+  }
+
+  // Variants listing chunk (for /all pages)
+  if (data.pageSubtype === 'all-variants' && data.variants && data.variants.length > 0) {
+    const variantText = data.variants.map(v => `• ${v.name}`).join('\n');
+    chunks.push({
+      content: sanitizeChunkText(`${data.relatedProductLine || data.title} - Available Variants:\n${variantText}`),
+      chunkType: 'informational-variants',
+      metadata: { ...baseMetadata, variantCount: data.variants.length },
+    });
+  }
+
+  return chunks;
+}
+
+/**
  * Generate RAG chunks from support data
  */
 function toSupportRAGChunks(data) {
@@ -1084,6 +1335,7 @@ async function main() {
     reviews: [],  // Temporary storage for merging into products
     listings: [],
     support: [],
+    informational: [],  // Technology, features, overview pages
     errors: [],
   };
 
@@ -1117,7 +1369,7 @@ async function main() {
     }
 
     // Skip non-extractable types
-    if (!pageType || !['product', 'review', 'listing', 'support'].includes(pageType)) {
+    if (!pageType || !['product', 'review', 'listing', 'support', 'informational'].includes(pageType)) {
       continue;
     }
 
@@ -1170,6 +1422,14 @@ async function main() {
           results.support.push(support);
         } else {
           results.errors.push({ url, pageType, errors: ['Missing title'] });
+        }
+      } else if (pageType === 'informational') {
+        const info = extractInformational($, url);
+        if (info.title || info.description) {
+          results.informational.push(info);
+          console.log(`    [${info.pageSubtype}] ${info.title || 'No title'}`);
+        } else {
+          results.errors.push({ url, pageType, errors: ['Missing title and description'] });
         }
       }
 
@@ -1256,6 +1516,24 @@ async function main() {
     console.log(`Saved ${results.listings.length} listings to ${listingsPath}`);
   }
 
+  if (results.informational.length > 0) {
+    const infoPath = path.join(extractedDir, `informational_${timestamp}.json`);
+    await fs.writeFile(infoPath, JSON.stringify(results.informational, null, 2));
+    console.log(`Saved ${results.informational.length} informational pages to ${infoPath}`);
+
+    // Generate informational RAG chunks
+    const infoChunks = [];
+    for (const info of results.informational) {
+      const chunks = toInformationalRAGChunks(info);
+      infoChunks.push(...chunks);
+    }
+    if (infoChunks.length > 0) {
+      const infoChunksPath = path.join(extractedDir, `informational_chunks_${timestamp}.json`);
+      await fs.writeFile(infoChunksPath, JSON.stringify(infoChunks, null, 2));
+      console.log(`Generated ${infoChunks.length} informational RAG chunks`);
+    }
+  }
+
   if (results.errors.length > 0) {
     const errorsPath = path.join(extractedDir, `errors_${timestamp}.json`);
     await fs.writeFile(errorsPath, JSON.stringify(results.errors, null, 2));
@@ -1268,6 +1546,7 @@ async function main() {
   console.log('='.repeat(60));
   console.log(`Processed: ${processed} files`);
   console.log(`Products: ${results.products.length}`);
+  console.log(`Informational: ${results.informational.length}`);
   console.log(`Listings: ${results.listings.length}`);
   console.log(`Support: ${results.support.length}`);
   console.log(`Errors: ${results.errors.length}`);
