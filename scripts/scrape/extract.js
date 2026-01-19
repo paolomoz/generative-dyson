@@ -309,27 +309,126 @@ function extractProduct($, url) {
     });
   });
 
-  // Extract image URLs
+  // Extract product carousel gallery images (from product detail pages)
+  // These are the main product images shown in the carousel/gallery
   const images = [];
-  const imageSelector = '.product-gallery img, [data-testid="product-image"], .gallery img, picture img, .product-image img';
-  $(imageSelector).each((_, img) => {
-    const src = $(img).attr('src') || $(img).attr('data-src') || $(img).attr('data-lazy-src');
-    if (src && !src.includes('data:image')) {
-      const resolvedSrc = resolveUrl(src);
-      if (resolvedSrc && !images.includes(resolvedSrc)) {
-        images.push(resolvedSrc);
+  const seenImageUrls = new Set();
+
+  // Primary: Product carousel gallery images (main slider images, not thumbnails)
+  // Look for images in the main slider (.slider-for) with product-gallery__main-image class
+  // Images have IDs like "{guid}-0", "{guid}-1" etc. where the number is the carousel position
+  const carouselImages = [];
+  $('.js-product-carousel-gallery-container .product-gallery__main-image, .product-gallery--image.slider-for .product-gallery__main-image').each((_, img) => {
+    // Prefer data-src (original quality) over src (may be placeholder or resized)
+    const dataSrc = $(img).attr('data-src');
+    const src = $(img).attr('src');
+    const id = $(img).attr('id') || '';
+
+    // Extract carousel index from ID (e.g., "abc123-2" -> 2)
+    const indexMatch = id.match(/-(\d+)$/);
+    const carouselIndex = indexMatch ? parseInt(indexMatch[1], 10) : 999; // No index = put at end
+
+    // Use data-src if available and not a placeholder
+    let imageUrl = dataSrc || src;
+    if (imageUrl && !imageUrl.includes('data:image') && !seenImageUrls.has(imageUrl)) {
+      // Clean up the URL - remove query params to get original image
+      const cleanUrl = imageUrl.split('?')[0];
+      if (!seenImageUrls.has(cleanUrl)) {
+        seenImageUrls.add(cleanUrl);
+        seenImageUrls.add(imageUrl);
+        const resolvedUrl = resolveUrl(cleanUrl);
+        if (resolvedUrl) {
+          carouselImages.push({
+            url: resolvedUrl,
+            alt: $(img).attr('alt') || null,
+            type: 'gallery',
+            _index: carouselIndex,
+          });
+        }
       }
     }
   });
 
-  // Hero/main image
-  const heroImg = $('.hero-image img, .product-hero img, [data-testid="hero-image"], .product-hero__image img, .main-product-image img').first();
-  if (heroImg.length) {
-    const heroSrc = resolveUrl(heroImg.attr('src'));
-    if (heroSrc && !images.includes(heroSrc)) {
-      images.unshift(heroSrc);
-    }
+  // Sort by carousel index to ensure first image is the cover image
+  carouselImages.sort((a, b) => a._index - b._index);
+
+  // Add to images array without the internal _index property
+  for (const img of carouselImages) {
+    const { _index, ...imageData } = img;
+    images.push(imageData);
   }
+
+  // Fallback: If no carousel images found, try generic product image selectors
+  if (images.length === 0) {
+    const fallbackSelector = '.product-hero__image img, [data-testid="product-image"], .hero-image img, .main-product-image img';
+    $(fallbackSelector).each((_, img) => {
+      const src = $(img).attr('data-src') || $(img).attr('src');
+      if (src && !src.includes('data:image')) {
+        const cleanUrl = src.split('?')[0];
+        if (!seenImageUrls.has(cleanUrl)) {
+          seenImageUrls.add(cleanUrl);
+          const resolvedUrl = resolveUrl(cleanUrl);
+          if (resolvedUrl) {
+            images.push({
+              url: resolvedUrl,
+              alt: $(img).attr('alt') || null,
+              type: 'hero',
+            });
+          }
+        }
+      }
+    });
+  }
+
+  // Extract product videos from the carousel
+  const videos = [];
+  const seenVideoUrls = new Set();
+
+  // Look for video sources in the product gallery
+  // Videos are typically in elements with data-video-src attribute
+  $('.js-video-viewer[data-video-src], [data-video-src]').each((_, el) => {
+    const videoSrc = $(el).attr('data-video-src');
+    if (videoSrc && !seenVideoUrls.has(videoSrc)) {
+      seenVideoUrls.add(videoSrc);
+      const resolvedUrl = resolveUrl(videoSrc);
+      if (resolvedUrl) {
+        videos.push({
+          url: resolvedUrl,
+          type: 'mp4',
+        });
+      }
+    }
+  });
+
+  // Also check for video URLs in JSON-LD schema
+  $('script[type="application/ld+json"]').each((_, script) => {
+    try {
+      const json = JSON.parse($(script).html());
+      // Look for VideoObject or video contentUrl
+      const findVideos = (obj) => {
+        if (!obj || typeof obj !== 'object') return;
+        if (obj['@type'] === 'VideoObject' && obj.contentUrl) {
+          if (!seenVideoUrls.has(obj.contentUrl)) {
+            seenVideoUrls.add(obj.contentUrl);
+            videos.push({
+              url: resolveUrl(obj.contentUrl),
+              name: obj.name || null,
+              type: 'mp4',
+            });
+          }
+        }
+        // Recurse into arrays and objects
+        if (Array.isArray(obj)) {
+          obj.forEach(findVideos);
+        } else {
+          Object.values(obj).forEach(findVideos);
+        }
+      };
+      findVideos(json);
+    } catch (e) {
+      // Ignore JSON parse errors
+    }
+  });
 
   // Extract "in the box" contents
   const inTheBox = getAllText('.in-the-box li, .included-items li, .whats-in-the-box li, [data-testid="in-the-box"] li');
@@ -510,7 +609,9 @@ function extractProduct($, url) {
     features,
     specs,
     faqs,
+    productImage: images.length > 0 ? images[0].url : null,
     images,
+    videos,
     inTheBox,
     variants,
     featureTags: [...new Set(featureTags)],
@@ -999,6 +1100,7 @@ function toProductRecord(product) {
     use_cases: Array.isArray(product.useCases) ? product.useCases.join(',') : product.useCases,
     warranty_years: 2,
     in_stock: true,
+    product_image: product.productImage,
     source_url: product.sourceUrl,
     extracted_at: product.extractedAt,
   };
