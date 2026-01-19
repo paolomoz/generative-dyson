@@ -147,30 +147,104 @@ function extractProduct($, url) {
                      getText('[data-testid="product-description"]') ||
                      getAttr('meta[name="description"]', 'content');
 
-  // Extract key benefits/selling points
+  // Extract key benefits/selling points from Dyson's reasons-to-buy sections
   const keyBenefits = [];
+
+  // Dyson-specific: reasons-to-buy feature headings and descriptions
+  $('.reasons-to-buy__feature-heading, .reasons-to-buy__feature-title, [class*="reasons-to-buy"] h3, [class*="reasons-to-buy"] h4').each((_, el) => {
+    const text = $(el).text().trim();
+    if (text && text.length > 10 && text.length < 300 && !keyBenefits.includes(text)) {
+      keyBenefits.push(text);
+    }
+  });
+
+  // Also try generic selectors as fallback
   const benefitSelectors = ['.key-benefit', '.product-benefit', '.selling-point', '[data-testid="benefit"]', '.feature-highlight'];
   for (const sel of benefitSelectors) {
     $(sel).each((_, el) => {
       const text = $(el).text().trim();
-      if (text && text.length > 10 && text.length < 300) {
+      if (text && text.length > 10 && text.length < 300 && !keyBenefits.includes(text)) {
         keyBenefits.push(text);
       }
     });
   }
 
-  // Extract features from lists
+  // Extract features from Dyson's hero carousel sections (main product features)
   const features = [];
-  const featureSelector = '.features li, .feature-item, [data-testid="feature"], .product-features li, .feature-list li, .specifications-list li';
+  const seenFeatures = new Set();
+
+  // Dyson-specific: hero-carousel text containers with h3/h4 title + p description
+  $('.hero-carousel__text-container, .js-hero-carousel-text').each((_, el) => {
+    const $el = $(el);
+    const title = $el.find('h3, h4').first().text().trim();
+    const description = $el.find('div > p, p').first().text().trim();
+
+    if (title && title.length > 5 && title.length < 200) {
+      const featureKey = title.toLowerCase();
+      if (!seenFeatures.has(featureKey)) {
+        seenFeatures.add(featureKey);
+        const featureText = description && description !== title ? `${title}: ${description}` : title;
+        features.push(featureText);
+      }
+    }
+  });
+
+  // Dyson-specific: reasons-to-buy feature tiles (buying benefits like warranty, delivery)
+  $('.reasons-to-buy__reason, [class*="reasons-to-buy__feature"]').each((_, el) => {
+    const $el = $(el);
+    const text = $el.find('.reasons-to-buy__text, [class*="__text"]').first().text().trim();
+    const subtext = $el.find('.reasons-to-buy__subtext, [class*="__subtext"]').first().text().trim();
+
+    if (text && text.length > 5 && text.length < 200) {
+      const featureKey = text.toLowerCase();
+      if (!seenFeatures.has(featureKey)) {
+        seenFeatures.add(featureKey);
+        const featureText = subtext ? `${text}: ${subtext}` : text;
+        features.push(featureText);
+      }
+    }
+  });
+
+  // Try generic selectors as fallback
+  const featureSelector = '.features li, .feature-item, [data-testid="feature"], .product-features li, .feature-list li';
   $(featureSelector).each((_, el) => {
     const text = $(el).text().trim();
-    if (text && text.length > 5 && text.length < 500) {
+    const featureKey = text.toLowerCase();
+    if (text && text.length > 5 && text.length < 500 && !seenFeatures.has(featureKey)) {
+      seenFeatures.add(featureKey);
       features.push(text);
     }
   });
 
-  // Extract specifications from tables and definition lists
+  // Extract specifications from Dyson's product-specification structure
   const specs = {};
+
+  // Dyson-specific: product-specification__column with label-top and label-bottom
+  $('.product-specification__column, [class*="product-specification"] li').each((_, col) => {
+    const $col = $(col);
+    const label = $col.find('.product-specification__label-top, [class*="label-top"]').text().trim();
+    const valueEl = $col.find('.product-specification__label-bottom-value, [class*="label-bottom-value"]');
+    const symbolEl = $col.find('.product-specification__label-bottom-symbol, [class*="label-bottom-symbol"]');
+    const titleEl = $col.find('.product-specification__label-bottom-title, [class*="label-bottom-title"]');
+
+    if (label) {
+      let fullValue = '';
+      if (valueEl.length) {
+        const value = valueEl.text().trim();
+        const symbol = symbolEl.length ? symbolEl.text().trim() : '';
+        fullValue = symbol ? `${value} ${symbol}` : value;
+      } else if (titleEl.length) {
+        // Text description instead of numeric value
+        fullValue = titleEl.text().trim();
+      }
+
+      if (fullValue) {
+        specs[label.toLowerCase().replace(/\s+/g, '_')] = fullValue;
+      }
+    }
+  });
+
+  // Fallback: try tables and definition lists
   const specContainers = $('table, .spec-table, [data-testid="specifications"], .product-specifications, .specifications-table, .tech-specs');
   specContainers.each((_, container) => {
     const $container = $(container);
@@ -181,7 +255,7 @@ function extractProduct($, url) {
       if (cells.length >= 2) {
         const key = $(cells[0]).text().trim();
         const value = $(cells[1]).text().trim();
-        if (key && value) {
+        if (key && value && !specs[key.toLowerCase().replace(/\s+/g, '_')]) {
           specs[key.toLowerCase().replace(/\s+/g, '_')] = value;
         }
       }
@@ -194,7 +268,7 @@ function extractProduct($, url) {
       if (i < dds.length) {
         const key = $(dt).text().trim();
         const value = $(dds[i]).text().trim();
-        if (key && value) {
+        if (key && value && !specs[key.toLowerCase().replace(/\s+/g, '_')]) {
           specs[key.toLowerCase().replace(/\s+/g, '_')] = value;
         }
       }
@@ -204,7 +278,7 @@ function extractProduct($, url) {
     $container.find('.spec-row, .spec-item').each((_, row) => {
       const label = $(row).find('.spec-label, .spec-key').text().trim();
       const value = $(row).find('.spec-value').text().trim();
-      if (label && value) {
+      if (label && value && !specs[label.toLowerCase().replace(/\s+/g, '_')]) {
         specs[label.toLowerCase().replace(/\s+/g, '_')] = value;
       }
     });
@@ -260,13 +334,33 @@ function extractProduct($, url) {
     }
   }
 
-  // Support and guide links
-  const supportLinks = getLinks(/\/support\//i);
-  const guideLinks = getLinks(/\/(guide|manual|instruction|how-to|journey\/guides)\//i);
+  // Support and guide links (deduplicated by URL)
+  const supportLinksRaw = getLinks(/\/support\//i);
+  const supportLinks = [];
+  const seenSupportUrls = new Set();
+  for (const link of supportLinksRaw) {
+    if (!seenSupportUrls.has(link.url)) {
+      seenSupportUrls.add(link.url);
+      supportLinks.push(link);
+    }
+  }
+
+  const guideLinksRaw = getLinks(/\/(guide|manual|instruction|how-to|journey\/guides)\//i);
+  const guideLinks = [];
+  const seenGuideUrls = new Set();
+  for (const link of guideLinksRaw) {
+    if (!seenGuideUrls.has(link.url)) {
+      seenGuideUrls.add(link.url);
+      guideLinks.push(link);
+    }
+  }
+
   const downloadLinks = [];
+  const seenDownloadUrls = new Set();
   $('a[href*=".pdf"], a[download]').each((_, a) => {
     const href = $(a).attr('href');
-    if (href) {
+    if (href && !seenDownloadUrls.has(href)) {
+      seenDownloadUrls.add(href);
       downloadLinks.push({
         url: href,
         text: $(a).text().trim() || 'Download',

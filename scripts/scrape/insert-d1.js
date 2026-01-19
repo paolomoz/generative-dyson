@@ -17,7 +17,7 @@ const CONFIG = {
   extractedDir: './scripts/scrape/extracted',
   workerDir: './workers/generative-dyson-api',
   databaseName: 'generative-dyson-db',
-  batchSize: 5, // Small batch - D1 has limits on query size, support articles are large
+  batchSize: 2, // Very small batch to avoid D1 timeouts
 };
 
 // Parse command line arguments

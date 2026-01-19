@@ -96,6 +96,7 @@ export const config = {
         /\/support\/?$/,
         /\/support\/contact/,
         /\/support\/register/,
+        /\/support\/journey\/troubleshooting/,  // Skip troubleshooting wizard pages
       ],
     },
     faq: {
