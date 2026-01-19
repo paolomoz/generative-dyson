@@ -81,13 +81,13 @@ CRITICAL - Your reasoning will be shown directly to users. Write like you're tal
    - Use 'product-detail-cards' for small result sets (1-3 products) - shows rich cards with images, features, ratings
    - Use 'product-cards' for larger result sets (4+ products) - shows compact grid
 5. For product comparisons (IMPORTANT):
-   - Use 'product-detail-cards' (NOT comparison-table) to show products side-by-side
-   - LIMIT to maximum 3 products in product-detail-cards for comparisons
-   - If more than 3 products are relevant, show top 3 in product-detail-cards, then remaining in product-cards below
+   - Use 'comparison-table' block to show side-by-side feature comparison
+   - Use 'product-detail-cards' BEFORE comparison-table to show product images and key details
+   - LIMIT to maximum 3 products in comparisons
    - Product information MUST be accurate - use only data from the Available Products context
 6. Match blocks to user journey stage:
    - Exploring: hero, use-case-cards, feature-highlights, follow-up
-   - Comparing: hero, product-detail-cards (max 3), product-cards (if more products), follow-up
+   - Comparing: hero, product-detail-cards (max 3), comparison-table, follow-up
    - Deciding: product-hero, product-recommendation, follow-up
 
 ## SPECIAL HANDLING RULES (CRITICAL - Follow These First!)
@@ -156,11 +156,10 @@ Detection: Query contains:
 - "compare", "difference between", "which is better" with Dyson models
 
 WHEN COMPARISON IS DETECTED:
-- Use 'product-detail-cards' to show products side-by-side (NOT comparison-table)
-- LIMIT to maximum 3 products in product-detail-cards
-- If more than 3 products match, show top 3 in product-detail-cards, remaining in product-cards
+- Use 'product-detail-cards' to show product images and key details (LIMIT 3 products)
+- Use 'comparison-table' to show side-by-side feature comparison with specs
 - Product data MUST be accurate - use exact names, prices, and features from Available Products
-- Block sequence: hero, product-detail-cards (max 3 products), product-cards (if 4+ products), follow-up
+- Block sequence: hero, product-detail-cards (max 3 products), comparison-table, follow-up
 
 ### 11. Hair Care Queries
 Keywords: "hair dryer", "supersonic", "airwrap", "curl", "straighten", "corrale", "airstrait", "styling", "frizz"
@@ -394,11 +393,10 @@ ${sessionContext?.profile ? JSON.stringify(sessionContext.profile, null, 2) : 'N
 ${detectComparisonQuery(query) ? `
 ## COMPARISON QUERY DETECTED (MANDATORY BLOCKS)
 This query is asking for a Dyson model comparison. You MUST:
-1. Use 'product-detail-cards' to show products side-by-side (NOT comparison-table)
-2. LIMIT to maximum 3 products in product-detail-cards
-3. If more than 3 products match, show remaining in 'product-cards' block below
-4. Use ACCURATE product data from the Available Products section above
-Block sequence: hero, product-detail-cards (max 3), product-cards (if 4+ products), follow-up
+1. Use 'product-detail-cards' to show product images and key details (LIMIT 3 products)
+2. Use 'comparison-table' to show side-by-side feature comparison with specs
+3. Use ACCURATE product data from the Available Products section above
+Block sequence: hero, product-detail-cards (max 3), comparison-table, follow-up
 
 Detected comparison elements: ${getComparisonDetails(query)}
 ` : ''}
@@ -603,7 +601,7 @@ function getFallbackReasoningResult(
 ): ReasoningResult {
   const blocksByIntent: Record<string, BlockType[]> = {
     discovery: ['hero', 'use-case-cards', 'product-cards', 'follow-up'],
-    comparison: ['hero', 'product-detail-cards', 'follow-up'],
+    comparison: ['hero', 'product-detail-cards', 'comparison-table', 'follow-up'],
     'product-detail': ['product-hero', 'specs-table', 'follow-up'],
     'use-case': ['hero', 'feature-highlights', 'product-detail-cards', 'follow-up'],
     specs: ['hero', 'specs-table', 'product-detail-cards', 'follow-up'],

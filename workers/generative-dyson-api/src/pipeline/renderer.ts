@@ -61,6 +61,12 @@ function isEmptyBlock(block: RenderedBlock): boolean {
 function renderAtom(atom: ContentAtom, options: RenderOptions, isFirst = false): RenderedBlock | null {
   const { type, content } = atom;
 
+  // Guard against undefined or null content
+  if (!content || typeof content !== 'object') {
+    console.warn(`[Renderer] Atom type '${type}' has invalid content:`, content);
+    return null;
+  }
+
   switch (type) {
     case 'hero':
       return renderHero(content, options);

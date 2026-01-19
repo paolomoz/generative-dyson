@@ -313,6 +313,148 @@ Format your response as JSON with content atoms.`;
 }
 
 /**
+ * Build comparison features from product data for comparison table
+ */
+function buildComparisonFeatures(
+  products: Array<{
+    sku: string;
+    name: string;
+    price: number;
+    features?: string[];
+    specs?: Record<string, unknown>;
+  }>
+): Array<{ name: string; values: Record<string, string>; winner?: string }> {
+  const features: Array<{ name: string; values: Record<string, string>; winner?: string }> = [];
+
+  // Add price comparison
+  const priceValues: Record<string, string> = {};
+  let lowestPrice = Infinity;
+  let lowestPriceSku = '';
+  for (const p of products) {
+    priceValues[p.sku] = `£${p.price.toFixed(2)}`;
+    if (p.price < lowestPrice) {
+      lowestPrice = p.price;
+      lowestPriceSku = p.sku;
+    }
+  }
+  features.push({
+    name: 'Price',
+    values: priceValues,
+    winner: lowestPriceSku,
+  });
+
+  // Extract common spec keys
+  const commonSpecKeys = [
+    { key: 'suctionPower', label: 'Suction Power' },
+    { key: 'runTime', label: 'Run Time' },
+    { key: 'weight', label: 'Weight' },
+    { key: 'binCapacity', label: 'Bin Capacity' },
+    { key: 'filtration', label: 'Filtration' },
+    { key: 'motorType', label: 'Motor' },
+    { key: 'cleaner_heads', label: 'Cleaner Heads' },
+    { key: 'accessories', label: 'Accessories' },
+  ];
+
+  for (const { key, label } of commonSpecKeys) {
+    const values: Record<string, string> = {};
+    let hasAnyValue = false;
+
+    for (const p of products) {
+      const spec = p.specs?.[key];
+      if (spec !== undefined && spec !== null) {
+        values[p.sku] = String(spec);
+        hasAnyValue = true;
+      } else {
+        values[p.sku] = '-';
+      }
+    }
+
+    if (hasAnyValue) {
+      features.push({ name: label, values });
+    }
+  }
+
+  // Add first feature from each product as a key differentiator
+  const keyFeatures: Record<string, string> = {};
+  for (const p of products) {
+    if (p.features && p.features.length > 0) {
+      // Extract a short version of the first feature
+      const feature = p.features[0];
+      keyFeatures[p.sku] = feature.length > 50 ? feature.slice(0, 50) + '...' : feature;
+    } else {
+      keyFeatures[p.sku] = '-';
+    }
+  }
+  if (Object.values(keyFeatures).some(v => v !== '-')) {
+    features.push({ name: 'Key Feature', values: keyFeatures });
+  }
+
+  return features;
+}
+
+/**
+ * Ensure comparison queries have a comparison table atom
+ */
+function ensureComparisonTable(
+  atoms: ContentAtom[],
+  classification: ClassificationResult,
+  context: RetrievalContext
+): ContentAtom[] {
+  // Only add for comparison queries
+  if (classification.type !== 'comparison') {
+    return atoms;
+  }
+
+  // Check if comparison table already exists
+  const hasComparison = atoms.some(a => a.type === 'product_comparison');
+  if (hasComparison) {
+    return atoms;
+  }
+
+  // Need at least 2 products to compare
+  if (context.products.length < 2) {
+    return atoms;
+  }
+
+  // Get products to compare (max 3)
+  const compareProducts = context.products.slice(0, 3);
+
+  // Build comparison features
+  const comparisonFeatures = buildComparisonFeatures(compareProducts);
+
+  // Create comparison atom
+  const comparisonAtom: ContentAtom = {
+    type: 'product_comparison',
+    content: {
+      products: compareProducts.map(p => ({
+        name: p.name,
+        sku: p.sku,
+        image: p.images[0]?.url,
+        price: p.price,
+      })),
+      features: comparisonFeatures,
+    },
+  };
+
+  // Insert after product_detail_card if present, otherwise at end before cta
+  const detailCardIndex = atoms.findIndex(a => a.type === 'product_detail_card');
+  const ctaIndex = atoms.findIndex(a => a.type === 'cta');
+
+  if (detailCardIndex !== -1) {
+    // Insert after detail cards
+    atoms.splice(detailCardIndex + 1, 0, comparisonAtom);
+  } else if (ctaIndex !== -1) {
+    // Insert before CTA
+    atoms.splice(ctaIndex, 0, comparisonAtom);
+  } else {
+    // Append at end
+    atoms.push(comparisonAtom);
+  }
+
+  return atoms;
+}
+
+/**
  * Parse Claude response into content atoms
  */
 function parseContentAtoms(
@@ -320,7 +462,7 @@ function parseContentAtoms(
   classification: ClassificationResult,
   context: RetrievalContext
 ): ContentAtom[] {
-  const atoms: ContentAtom[] = [];
+  let atoms: ContentAtom[] = [];
 
   // Try to parse as JSON first
   try {
@@ -328,11 +470,31 @@ function parseContentAtoms(
     if (jsonMatch) {
       const parsed = JSON.parse(jsonMatch[0]);
       if (Array.isArray(parsed.atoms)) {
-        return parsed.atoms;
+        // Validate and filter atoms - ensure each has valid content
+        const validAtoms = parsed.atoms.filter((atom: ContentAtom) => {
+          if (!atom.type) {
+            console.warn('[Generator] Skipping atom without type');
+            return false;
+          }
+          if (!atom.content || typeof atom.content !== 'object') {
+            console.warn(`[Generator] Skipping atom '${atom.type}' with invalid content`);
+            return false;
+          }
+          return true;
+        });
+
+        // If we have at least 2 valid atoms, use them (after ensuring comparison table)
+        if (validAtoms.length >= 2) {
+          atoms = ensureComparisonTable(validAtoms, classification, context);
+          return atoms;
+        }
+        // Otherwise fall through to default atom generation
+        console.warn(`[Generator] AI returned only ${validAtoms.length} valid atoms, using fallback`);
       }
     }
-  } catch {
+  } catch (e) {
     // Fall back to structured extraction
+    console.warn('[Generator] Failed to parse AI response, using fallback:', e);
   }
 
   // Generate default atoms based on type and context
@@ -364,7 +526,7 @@ function parseContentAtoms(
   });
 
   // Add product cards if we have products
-  // For comparisons: show max 3 in product_detail_card, remaining in product_card
+  // For comparisons: show max 3 in product_detail_card + comparison table
   // For other types: use product_detail_card for ≤3, product_card for 4+
   if (context.products.length > 0) {
     const isComparison = classification.type === 'comparison';
@@ -387,7 +549,25 @@ function parseContentAtoms(
       },
     });
 
-    // If more than 3 products and it's a comparison, show remaining in product_card
+    // For comparisons, add a comparison table with feature comparison
+    if (isComparison && detailProducts.length >= 2) {
+      // Build comparison features from product data
+      const comparisonFeatures = buildComparisonFeatures(detailProducts);
+      atoms.push({
+        type: 'product_comparison',
+        content: {
+          products: detailProducts.map(p => ({
+            name: p.name,
+            sku: p.sku,
+            image: p.images[0]?.url,
+            price: p.price,
+          })),
+          features: comparisonFeatures,
+        },
+      });
+    }
+
+    // If more than 3 products, show remaining in product_card
     if (context.products.length > maxDetailCards) {
       const remainingProducts = context.products.slice(maxDetailCards);
       atoms.push({
