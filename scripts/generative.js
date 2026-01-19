@@ -517,8 +517,16 @@ function handleEvent(event, data, ctx) {
         container.appendChild(blockElement);
         onBlock(data);
 
-        // Decorate block (if EDS decorateBlock exists)
-        if (window.decorateBlock) {
+        // If the element is a section wrapper, make it visible and decorate the block inside
+        if (blockElement.classList.contains('section')) {
+          blockElement.style.display = null; // Make section visible
+          blockElement.dataset.sectionStatus = 'loaded';
+          const block = blockElement.querySelector('.block');
+          if (block && window.decorateBlock) {
+            window.decorateBlock(block);
+          }
+        } else if (window.decorateBlock) {
+          // Fallback: decorate the element directly
           window.decorateBlock(blockElement);
         }
       }

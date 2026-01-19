@@ -35,8 +35,17 @@ async function renderGenerationPage() {
   const params = new URLSearchParams(window.location.search);
   const query = params.get('q') || params.get('query');
   const preset = params.get('preset') || 'production';
+  const isDebugOn = params.get('debug') === 'true';
 
   if (!query) return;
+
+  // Debug toggle HTML (only shown when query param exists for dev mode)
+  const debugToggleHtml = `
+    <button type="button" class="debug-toggle ${isDebugOn ? 'active' : ''}" title="${isDebugOn ? 'Click to disable debug mode' : 'Click to enable debug mode'}">
+      <span class="debug-toggle-icon">${isDebugOn ? '🐛' : '🔍'}</span>
+      <span class="debug-toggle-label">${isDebugOn ? 'Debug ON' : 'Debug OFF'}</span>
+    </button>
+  `;
 
   // Replace main content with generation container
   main.innerHTML = `
@@ -44,6 +53,7 @@ async function renderGenerationPage() {
       <div class="generating-header">
         <form class="header-search-form" autocomplete="off">
           <input type="text" name="query" value="${query}" placeholder="What are you looking for?" aria-label="Search query">
+          ${debugToggleHtml}
           <button type="submit" class="header-search-btn">
             <span class="search-icon"></span>
           </button>
@@ -57,6 +67,20 @@ async function renderGenerationPage() {
   const container = main.querySelector('.generated-blocks');
   const headerForm = main.querySelector('.header-search-form');
   const headerInput = headerForm.querySelector('input');
+
+  // Handle debug toggle click
+  const debugToggle = headerForm.querySelector('.debug-toggle');
+  if (debugToggle) {
+    debugToggle.addEventListener('click', () => {
+      const url = new URL(window.location.href);
+      if (isDebugOn) {
+        url.searchParams.delete('debug');
+      } else {
+        url.searchParams.set('debug', 'true');
+      }
+      window.location.href = url.toString();
+    });
+  }
 
   // Handle new searches from header
   headerForm.addEventListener('submit', (e) => {

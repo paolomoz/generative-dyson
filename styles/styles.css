@@ -486,6 +486,45 @@ body.generating-mode main {
   mask-repeat: no-repeat;
 }
 
+/* Debug toggle button */
+.debug-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  color: var(--color-white);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.debug-toggle:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.debug-toggle.active {
+  background: var(--color-green-cta);
+  border-color: var(--color-green-cta);
+  color: var(--color-black);
+}
+
+.debug-toggle.active:hover {
+  background: #9cd323;
+}
+
+.debug-toggle-icon {
+  font-size: 14px;
+}
+
+.debug-toggle-label {
+  font-weight: 500;
+}
+
 /* Query display */
 .generating-query-display {
   text-align: center;

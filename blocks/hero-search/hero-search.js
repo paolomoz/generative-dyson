@@ -5,6 +5,85 @@
 
 import { generatePage, initSearchSuggestions } from '../../scripts/generative.js';
 
+/**
+ * Create debug toggle button
+ */
+function createDebugToggle() {
+  const urlParams = new URLSearchParams(window.location.search);
+  const isDebugOn = urlParams.get('debug') === 'true';
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = `debug-toggle ${isDebugOn ? 'active' : ''}`;
+  toggle.innerHTML = `
+    <span class="debug-toggle-icon">${isDebugOn ? '🐛' : '🔍'}</span>
+    <span class="debug-toggle-label">${isDebugOn ? 'Debug ON' : 'Debug OFF'}</span>
+  `;
+  toggle.title = isDebugOn ? 'Click to disable debug mode' : 'Click to enable debug mode';
+
+  toggle.addEventListener('click', () => {
+    const url = new URL(window.location.href);
+    if (isDebugOn) {
+      url.searchParams.delete('debug');
+    } else {
+      url.searchParams.set('debug', 'true');
+    }
+    window.location.href = url.toString();
+  });
+
+  // Add styles
+  if (!document.getElementById('debug-toggle-styles')) {
+    const style = document.createElement('style');
+    style.id = 'debug-toggle-styles';
+    style.textContent = `
+      .debug-toggle {
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        border: 1px solid #ccc;
+        border-radius: 16px;
+        background: #f5f5f5;
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        z-index: 10;
+      }
+      .debug-toggle:hover {
+        background: #e5e5e5;
+        border-color: #999;
+      }
+      .debug-toggle.active {
+        background: #c6f6d5;
+        border-color: #38a169;
+        color: #22543d;
+      }
+      .debug-toggle.active:hover {
+        background: #9ae6b4;
+      }
+      .debug-toggle-icon {
+        font-size: 14px;
+      }
+      .debug-toggle-label {
+        font-weight: 500;
+      }
+      .search-input-wrapper {
+        position: relative;
+      }
+      .search-input-wrapper input {
+        padding-right: 110px;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  return toggle;
+}
+
 export default function decorate(block) {
   // Extract content from the block
   const rows = [...block.querySelectorAll(':scope > div')];
@@ -69,6 +148,13 @@ export default function decorate(block) {
   const input = form.querySelector('input[name="query"]');
   const container = block.querySelector('.generated-content');
 
+  // Add debug toggle if 'query' param exists (dev mode)
+  const urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.has('query')) {
+    const debugToggle = createDebugToggle();
+    form.querySelector('.search-input-wrapper').appendChild(debugToggle);
+  }
+
   // Initialize suggestions
   initSearchSuggestions(input);
 
@@ -132,7 +218,6 @@ export default function decorate(block) {
   });
 
   // Handle initial query from URL
-  const urlParams = new URLSearchParams(window.location.search);
   const initialQuery = urlParams.get('q');
   if (initialQuery) {
     input.value = initialQuery;
