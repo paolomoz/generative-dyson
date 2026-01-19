@@ -278,6 +278,23 @@ export async function extractProduct(page, url) {
       }
     }
 
+    // === FAQs ===
+    const faqs = [];
+    // Dyson uses Schema.org FAQ markup inside accordions
+    document.querySelectorAll('.faq-q-and-a, [itemtype*="Question"]').forEach(faqEl => {
+      const questionEl = faqEl.querySelector('.faq-q-and-a__accordion-heading-text, [itemprop="name"]');
+      const answerEl = faqEl.querySelector('[itemprop="text"], .faq-q-and-a__accordion-content-wrapper');
+
+      if (questionEl && answerEl) {
+        const question = questionEl.textContent?.trim();
+        const answer = answerEl.textContent?.trim();
+
+        if (question && answer && question.length > 5 && answer.length > 5) {
+          faqs.push({ question, answer });
+        }
+      }
+    });
+
     // === SUPPORT AND GUIDE LINKS ===
     const supportLinks = getLinks(/\/support\//i);
     const guideLinks = getLinks(/\/(guide|manual|instruction|how-to|journey\/guides)\//i);
@@ -388,6 +405,7 @@ export async function extractProduct(page, url) {
       keyBenefits,
       features,
       specs,
+      faqs,
       images,
       inTheBox,
       variants,
@@ -492,6 +510,7 @@ export function toProductRecord(product) {
     description: product.description,
     short_description: product.description?.substring(0, 200),
     key_benefits: JSON.stringify(product.keyBenefits || []),
+    faqs: JSON.stringify(product.faqs || []),
     feature_tags: Array.isArray(product.featureTags) ? product.featureTags.join(',') : product.featureTags,
     use_cases: Array.isArray(product.useCases) ? product.useCases.join(',') : product.useCases,
     warranty_years: 2, // Default Dyson warranty
@@ -627,6 +646,18 @@ export function toRAGChunks(product) {
     chunks.push({
       content: `${product.name} - What's in the box:\n${product.inTheBox.map(i => '• ' + i).join('\n')}`,
       chunkType: 'product-contents',
+      metadata: baseMetadata,
+    });
+  }
+
+  // FAQs chunk (great for question-answer retrieval)
+  if (product.faqs && product.faqs.length > 0) {
+    const faqText = product.faqs
+      .map(faq => `Q: ${faq.question}\nA: ${faq.answer}`)
+      .join('\n\n');
+    chunks.push({
+      content: `${product.name} - Frequently Asked Questions:\n\n${faqText}`,
+      chunkType: 'product-faq',
       metadata: baseMetadata,
     });
   }

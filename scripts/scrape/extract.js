@@ -442,6 +442,25 @@ function extractProduct($, url) {
   const onSale = originalPrice && price && originalPrice > price;
   const discountPercent = onSale ? Math.round((1 - price / originalPrice) * 100) : null;
 
+  // Extract FAQs from accordion sections
+  const faqs = [];
+  // Dyson uses Schema.org FAQ markup inside accordions
+  // Use .faq-q-and-a__accordion which is the actual question container
+  $('.faq-q-and-a__accordion').each((_, faqEl) => {
+    const $faq = $(faqEl);
+    const questionEl = $faq.find('.faq-q-and-a__accordion-heading-text, [itemprop="name"]').first();
+    const answerEl = $faq.find('[itemprop="text"]').first();
+
+    if (questionEl.length && answerEl.length) {
+      const question = questionEl.text().trim();
+      const answer = answerEl.text().trim();
+
+      if (question && answer && question.length > 5 && answer.length > 5) {
+        faqs.push({ question, answer });
+      }
+    }
+  });
+
   return {
     sku,
     urlSlug,
@@ -459,6 +478,7 @@ function extractProduct($, url) {
     keyBenefits,
     features,
     specs,
+    faqs,
     images,
     inTheBox,
     variants,
@@ -733,6 +753,22 @@ function toProductRecord(product) {
 }
 
 /**
+ * Sanitize text for RAG chunks
+ * - Collapse multiple newlines to max 2
+ * - Collapse multiple spaces to single space
+ * - Trim whitespace
+ */
+function sanitizeChunkText(text) {
+  if (!text) return '';
+  return text
+    .replace(/\n{3,}/g, '\n\n')      // Max 2 consecutive newlines
+    .replace(/[ \t]{2,}/g, ' ')       // Collapse multiple spaces/tabs
+    .replace(/\n +/g, '\n')           // Remove leading spaces after newline
+    .replace(/ +\n/g, '\n')           // Remove trailing spaces before newline
+    .trim();
+}
+
+/**
  * Generate RAG-optimized text chunks from product
  */
 function toRAGChunks(product) {
@@ -750,7 +786,7 @@ function toRAGChunks(product) {
 
   if (product.description) {
     chunks.push({
-      content: `${product.name}${product.subtitle ? ' - ' + product.subtitle : ''}\n\n${product.description}`,
+      content: sanitizeChunkText(`${product.name}${product.subtitle ? ' - ' + product.subtitle : ''}\n\n${product.description}`),
       chunkType: 'product-overview',
       metadata: { ...baseMetadata, price: product.price },
     });
@@ -758,7 +794,7 @@ function toRAGChunks(product) {
 
   if (product.features && product.features.length > 0) {
     chunks.push({
-      content: `${product.name} Features:\n${product.features.map(f => '• ' + f).join('\n')}`,
+      content: sanitizeChunkText(`${product.name} Features:\n${product.features.map(f => '• ' + f).join('\n')}`),
       chunkType: 'product-features',
       metadata: baseMetadata,
     });
@@ -766,7 +802,7 @@ function toRAGChunks(product) {
 
   if (product.keyBenefits && product.keyBenefits.length > 0) {
     chunks.push({
-      content: `${product.name} Key Benefits:\n${product.keyBenefits.map(b => '• ' + b).join('\n')}`,
+      content: sanitizeChunkText(`${product.name} Key Benefits:\n${product.keyBenefits.map(b => '• ' + b).join('\n')}`),
       chunkType: 'product-benefits',
       metadata: baseMetadata,
     });
@@ -777,7 +813,7 @@ function toRAGChunks(product) {
       .map(([key, value]) => `${key.replace(/_/g, ' ')}: ${value}`)
       .join('\n');
     chunks.push({
-      content: `${product.name} Specifications:\n${specText}`,
+      content: sanitizeChunkText(`${product.name} Specifications:\n${specText}`),
       chunkType: 'product-specs',
       metadata: baseMetadata,
     });
@@ -785,7 +821,7 @@ function toRAGChunks(product) {
 
   if (product.inTheBox && product.inTheBox.length > 0) {
     chunks.push({
-      content: `${product.name} - What's in the box:\n${product.inTheBox.map(i => '• ' + i).join('\n')}`,
+      content: sanitizeChunkText(`${product.name} - What's in the box:\n${product.inTheBox.map(i => '• ' + i).join('\n')}`),
       chunkType: 'product-contents',
       metadata: baseMetadata,
     });
@@ -807,10 +843,38 @@ function toRAGChunks(product) {
       .map(uc => useCaseDescriptions[uc] || uc)
       .join(', ');
     chunks.push({
-      content: `${product.name} is ${useCaseText}.${product.price ? ` Price: £${product.price}` : ''}`,
+      content: sanitizeChunkText(`${product.name} is ${useCaseText}.${product.price ? ` Price: £${product.price}` : ''}`),
       chunkType: 'product-recommendation',
       metadata: baseMetadata,
     });
+  }
+
+  // FAQ chunks - great for question-answer retrieval
+  // Split into individual Q&A chunks if combined chunk would be too large
+  const MAX_CHUNK_SIZE = 4000;
+  if (product.faqs && product.faqs.length > 0) {
+    const faqText = product.faqs
+      .map(faq => `Q: ${faq.question}\nA: ${faq.answer}`)
+      .join('\n\n');
+    const combinedContent = `${product.name} - Frequently Asked Questions:\n\n${faqText}`;
+
+    if (combinedContent.length <= MAX_CHUNK_SIZE) {
+      // Small enough to keep as single chunk
+      chunks.push({
+        content: sanitizeChunkText(combinedContent),
+        chunkType: 'product-faq',
+        metadata: { ...baseMetadata, faqCount: product.faqs.length },
+      });
+    } else {
+      // Split into individual Q&A chunks
+      product.faqs.forEach((faq, index) => {
+        chunks.push({
+          content: sanitizeChunkText(`${product.name} - FAQ:\n\nQ: ${faq.question}\nA: ${faq.answer}`),
+          chunkType: 'product-faq',
+          metadata: { ...baseMetadata, faqIndex: index + 1, faqCount: product.faqs.length },
+        });
+      });
+    }
   }
 
   return chunks;
@@ -832,7 +896,7 @@ function toSupportRAGChunks(data) {
 
   // Problem chunk
   chunks.push({
-    content: data.subtitle ? `${data.title}\n${data.subtitle}` : data.title,
+    content: sanitizeChunkText(data.subtitle ? `${data.title}\n${data.subtitle}` : data.title),
     chunkType: 'support-problem',
     metadata: baseMetadata,
   });
@@ -840,7 +904,7 @@ function toSupportRAGChunks(data) {
   // Solution chunk
   if (data.solution && data.solution.length > 100) {
     chunks.push({
-      content: `${data.title}\n\n${data.solution.substring(0, 1500)}`,
+      content: sanitizeChunkText(`${data.title}\n\n${data.solution.substring(0, 1500)}`),
       chunkType: 'support-solution',
       metadata: baseMetadata,
     });
@@ -850,7 +914,7 @@ function toSupportRAGChunks(data) {
   if (data.steps && data.steps.length > 0) {
     const stepsText = data.steps.map(s => `${s.number}. ${s.text}`).join('\n');
     chunks.push({
-      content: `${data.title} - Step-by-step guide:\n\n${stepsText}`,
+      content: sanitizeChunkText(`${data.title} - Step-by-step guide:\n\n${stepsText}`),
       chunkType: 'support-steps',
       metadata: { ...baseMetadata, stepCount: data.steps.length },
     });
@@ -859,7 +923,7 @@ function toSupportRAGChunks(data) {
   // Symptoms chunk
   if (data.symptoms && data.symptoms.length > 0) {
     chunks.push({
-      content: `If your ${data.inferredProductLine || 'Dyson'} has these symptoms: ${data.symptoms.join(', ')}. This article about "${data.title}" may help.`,
+      content: sanitizeChunkText(`If your ${data.inferredProductLine || 'Dyson'} has these symptoms: ${data.symptoms.join(', ')}. This article about "${data.title}" may help.`),
       chunkType: 'support-symptoms',
       metadata: baseMetadata,
     });
