@@ -1,32 +1,204 @@
 /**
- * D1 Database Insertion Script
+ * D1 Database Insertion Script (HTTP API Version)
  *
- * Inserts extracted data into Cloudflare D1 database.
+ * Uses Cloudflare D1 HTTP API directly for faster batch operations.
+ * Deletes existing data before insert for clean slate.
+ *
+ * Required environment variables:
+ *   CLOUDFLARE_API_TOKEN - Cloudflare API token with D1 permissions
+ *   CLOUDFLARE_ACCOUNT_ID - Cloudflare account ID
+ *
  * Usage:
  *   node scripts/scrape/insert-d1.js
  *   node scripts/scrape/insert-d1.js --dry-run
- *   node scripts/scrape/insert-d1.js --local
+ *   node scripts/scrape/insert-d1.js --products-only
+ *   node scripts/scrape/insert-d1.js --chunks-only
  */
 
 import fs from 'fs/promises';
 import path from 'path';
-import { execSync } from 'child_process';
 import crypto from 'crypto';
 
 const CONFIG = {
   extractedDir: './scripts/scrape/extracted',
-  workerDir: './workers/generative-dyson-api',
-  databaseName: 'generative-dyson-db',
-  batchSize: 2, // Very small batch to avoid D1 timeouts
+  databaseId: 'a3b45586-7782-4fa4-9b36-25d95bbd7014',
+  batchSize: 50, // Statements per API call
+  maxRetries: 3,
+  retryDelayMs: 1000,
 };
 
 // Parse command line arguments
 function parseArgs() {
   return {
     dryRun: process.argv.includes('--dry-run'),
-    local: process.argv.includes('--local'),
-    schemaOnly: process.argv.includes('--schema-only'),
+    productsOnly: process.argv.includes('--products-only'),
+    chunksOnly: process.argv.includes('--chunks-only'),
+    skipDelete: process.argv.includes('--skip-delete'),
   };
+}
+
+/**
+ * Read wrangler OAuth config
+ */
+async function readWranglerConfig() {
+  const configPaths = [
+    path.join(process.env.HOME, 'Library/Preferences/.wrangler/config/default.toml'),
+    path.join(process.env.HOME, '.wrangler/config/default.toml'),
+    path.join(process.env.HOME, '.config/.wrangler/config/default.toml'),
+  ];
+
+  for (const configPath of configPaths) {
+    try {
+      const content = await fs.readFile(configPath, 'utf-8');
+      const tokenMatch = content.match(/oauth_token\s*=\s*"([^"]+)"/);
+      if (tokenMatch) {
+        return { token: tokenMatch[1], source: configPath };
+      }
+    } catch {
+      // Try next path
+    }
+  }
+  return null;
+}
+
+/**
+ * Get account ID using wrangler whoami
+ */
+async function getAccountIdFromWrangler() {
+  const { execSync } = await import('child_process');
+  try {
+    const output = execSync('npx wrangler whoami', { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] });
+    // Match 32-character hex account ID
+    const match = output.match(/│[^│]+│\s*([a-f0-9]{32})\s*│/);
+    if (match) {
+      return match[1];
+    }
+  } catch {
+    // Fallback
+  }
+  return null;
+}
+
+/**
+ * Get Cloudflare credentials from environment or wrangler config
+ */
+async function getCredentials() {
+  let apiToken = process.env.CLOUDFLARE_API_TOKEN;
+  let accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+
+  // Try to read from wrangler config if not in environment
+  if (!apiToken) {
+    const wranglerConfig = await readWranglerConfig();
+    if (wranglerConfig) {
+      apiToken = wranglerConfig.token;
+      console.log(`Using OAuth token from: ${wranglerConfig.source}`);
+    }
+  }
+
+  if (!accountId) {
+    accountId = await getAccountIdFromWrangler();
+    if (accountId) {
+      console.log(`Using account ID from wrangler: ${accountId}`);
+    }
+  }
+
+  if (!apiToken || !accountId) {
+    console.error('Missing credentials:');
+    if (!apiToken) console.error('  - No CLOUDFLARE_API_TOKEN and no wrangler OAuth token found');
+    if (!accountId) console.error('  - No CLOUDFLARE_ACCOUNT_ID and wrangler whoami failed');
+    console.error('\nEither set environment variables or run: wrangler login');
+    process.exit(1);
+  }
+
+  return { apiToken, accountId };
+}
+
+/**
+ * Execute SQL via D1 HTTP API
+ */
+async function executeD1Query(sql, params = [], credentials, dryRun = false) {
+  if (dryRun) {
+    console.log('DRY RUN:', sql.substring(0, 100) + (sql.length > 100 ? '...' : ''));
+    return { success: true, results: [] };
+  }
+
+  const url = `https://api.cloudflare.com/client/v4/accounts/${credentials.accountId}/d1/database/${CONFIG.databaseId}/query`;
+
+  for (let attempt = 1; attempt <= CONFIG.maxRetries; attempt++) {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${credentials.apiToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ sql, params }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(`D1 API error: ${JSON.stringify(data.errors || data)}`);
+      }
+
+      if (!data.success) {
+        throw new Error(`D1 query failed: ${JSON.stringify(data.errors)}`);
+      }
+
+      return data;
+    } catch (error) {
+      if (attempt < CONFIG.maxRetries) {
+        console.log(`  Retry ${attempt}/${CONFIG.maxRetries} after error: ${error.message}`);
+        await sleep(CONFIG.retryDelayMs * attempt);
+      } else {
+        throw error;
+      }
+    }
+  }
+}
+
+/**
+ * Execute multiple SQL statements in a batch
+ */
+async function executeBatch(statements, credentials, dryRun = false) {
+  if (dryRun) {
+    console.log(`DRY RUN: Would execute ${statements.length} statements`);
+    return { success: true };
+  }
+
+  const url = `https://api.cloudflare.com/client/v4/accounts/${credentials.accountId}/d1/database/${CONFIG.databaseId}/raw`;
+
+  for (let attempt = 1; attempt <= CONFIG.maxRetries; attempt++) {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${credentials.apiToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ sql: statements.join('\n') }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(`D1 API error: ${JSON.stringify(data.errors || data)}`);
+      }
+
+      return data;
+    } catch (error) {
+      if (attempt < CONFIG.maxRetries) {
+        console.log(`  Retry ${attempt}/${CONFIG.maxRetries}: ${error.message}`);
+        await sleep(CONFIG.retryDelayMs * attempt);
+      } else {
+        throw error;
+      }
+    }
+  }
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 /**
@@ -37,6 +209,24 @@ function escapeSQL(str) {
   if (typeof str === 'number') return str;
   if (typeof str === 'boolean') return str ? 1 : 0;
   return `'${String(str).replace(/'/g, "''")}'`;
+}
+
+/**
+ * Generate content-based hash ID for deduplication
+ */
+function generateContentHash(content, chunkType, sourceUrl) {
+  const hash = crypto.createHash('sha256');
+  hash.update(`${chunkType}:${sourceUrl}:${content}`);
+  return hash.digest('hex').substring(0, 32);
+}
+
+/**
+ * Truncate text to max length
+ */
+function truncateText(text, maxLength = 10000) {
+  if (!text || typeof text !== 'string') return text;
+  if (text.length <= maxLength) return text;
+  return text.substring(0, maxLength) + '... [truncated]';
 }
 
 /**
@@ -51,32 +241,22 @@ function generateSlug(title) {
 }
 
 /**
- * Generate UUID
- */
-function generateUUID() {
-  return crypto.randomUUID();
-}
-
-/**
  * Find the most recent extracted files
  */
 async function findLatestExtractedFiles() {
   const files = await fs.readdir(CONFIG.extractedDir);
 
   const productFiles = files.filter(f => f.startsWith('products_') && f.endsWith('.json'));
-  const supportFiles = files.filter(f => f.startsWith('support_') && f.endsWith('.json'));
+  const supportFiles = files.filter(f => f.startsWith('support_') && f.endsWith('.json') && !f.includes('chunks'));
   const chunkFiles = files.filter(f => f.startsWith('chunks_') && f.endsWith('.json'));
-  const listingFiles = files.filter(f => f === 'listings.json' || f.startsWith('listings-') && f.endsWith('.json'));
   const imageFiles = files.filter(f => f === 'listings-images.json' || f.endsWith('-images.json'));
 
-  // Sort by timestamp in filename (newest first)
   const sortByTimestamp = (a, b) => b.localeCompare(a);
 
   return {
     products: productFiles.sort(sortByTimestamp)[0],
     support: supportFiles.sort(sortByTimestamp)[0],
     chunks: chunkFiles.sort(sortByTimestamp)[0],
-    listings: listingFiles.sort(sortByTimestamp)[0],
     images: imageFiles.sort(sortByTimestamp)[0],
   };
 }
@@ -94,7 +274,7 @@ function generateProductSQL(product) {
 
   const values = [
     escapeSQL(product.sku),
-    escapeSQL(product.urlSlug), // URL-based slug for image matching
+    escapeSQL(product.urlSlug),
     escapeSQL(product.name),
     escapeSQL(product.subtitle),
     escapeSQL(product.category),
@@ -120,15 +300,6 @@ function generateProductSQL(product) {
 }
 
 /**
- * Truncate text to max length
- */
-function truncateText(text, maxLength = 10000) {
-  if (!text || typeof text !== 'string') return text;
-  if (text.length <= maxLength) return text;
-  return text.substring(0, maxLength) + '... [truncated]';
-}
-
-/**
  * Generate INSERT SQL for support articles
  */
 function generateSupportSQL(article, index) {
@@ -142,9 +313,7 @@ function generateSupportSQL(article, index) {
     'inferred_product_line', 'video_links', 'url', 'extracted_at'
   ];
 
-  // Truncate long text fields to avoid SQLITE_TOOBIG
   const stepsJson = JSON.stringify(article.steps || []);
-  const truncatedSteps = truncateText(stepsJson, 20000);
 
   const values = [
     escapeSQL(truncateText(article.title, 500)),
@@ -154,7 +323,7 @@ function generateSupportSQL(article, index) {
     escapeSQL(article.subcategory),
     escapeSQL(truncateText(article.description, 2000)),
     escapeSQL(truncateText(article.solution, 30000)),
-    escapeSQL(truncatedSteps),
+    escapeSQL(truncateText(stepsJson, 20000)),
     escapeSQL(JSON.stringify(article.warnings || [])),
     escapeSQL(Array.isArray(article.symptoms) ? article.symptoms.join(',') : article.symptoms),
     escapeSQL(Array.isArray(article.symptomTypes) ? article.symptomTypes.join(',') : article.symptomTypes),
@@ -175,6 +344,42 @@ function generateSupportSQL(article, index) {
 }
 
 /**
+ * Generate INSERT SQL for RAG chunks (with content-based ID for deduplication)
+ */
+function generateChunkSQL(chunk) {
+  // Use content hash as ID to prevent duplicates
+  const id = generateContentHash(chunk.content, chunk.chunkType, chunk.metadata?.sourceUrl || '');
+  const sourceType = chunk.chunkType.startsWith('product-') ? 'product' :
+                     chunk.chunkType.startsWith('support-') ? 'support' : 'other';
+
+  const columns = [
+    'id', 'content', 'chunk_type', 'source_type', 'source_id',
+    'source_url', 'metadata'
+  ];
+
+  const truncatedContent = truncateText(chunk.content, 8000);
+  const metadataJson = JSON.stringify(chunk.metadata || {});
+  const truncatedMetadata = truncateText(metadataJson, 5000);
+
+  const values = [
+    escapeSQL(id),
+    escapeSQL(truncatedContent),
+    escapeSQL(chunk.chunkType),
+    escapeSQL(sourceType),
+    escapeSQL(chunk.metadata?.sku || chunk.metadata?.title),
+    escapeSQL(chunk.metadata?.sourceUrl),
+    escapeSQL(truncatedMetadata),
+  ];
+
+  return {
+    sql: `INSERT OR REPLACE INTO rag_chunks (${columns.join(', ')}) VALUES (${values.join(', ')});`,
+    id,
+    content: truncatedContent,
+    metadata: chunk.metadata,
+  };
+}
+
+/**
  * Generate INSERT SQL for product images
  */
 function generateProductImageSQL(image) {
@@ -192,117 +397,49 @@ function generateProductImageSQL(image) {
 }
 
 /**
- * Generate INSERT SQL for RAG chunks
+ * Process items in batches with progress reporting
  */
-function generateChunkSQL(chunk) {
-  const id = generateUUID();
-  const sourceType = chunk.chunkType.startsWith('product-') ? 'product' :
-                     chunk.chunkType.startsWith('support-') ? 'support' : 'other';
-
-  const columns = [
-    'id', 'content', 'chunk_type', 'source_type', 'source_id',
-    'source_url', 'metadata'
-  ];
-
-  // Truncate content and metadata for D1 limits
-  const truncatedContent = truncateText(chunk.content, 8000);
-  const metadataJson = JSON.stringify(chunk.metadata || {});
-  const truncatedMetadata = truncateText(metadataJson, 5000);
-
-  const values = [
-    escapeSQL(id),
-    escapeSQL(truncatedContent),
-    escapeSQL(chunk.chunkType),
-    escapeSQL(sourceType),
-    escapeSQL(chunk.metadata?.sku || chunk.metadata?.title),
-    escapeSQL(chunk.metadata?.sourceUrl),
-    escapeSQL(truncatedMetadata),
-  ];
-
-  return {
-    sql: `INSERT INTO rag_chunks (${columns.join(', ')}) VALUES (${values.join(', ')});`,
-    id,
-    content: truncatedContent,
-    metadata: chunk.metadata,
-  };
-}
-
-/**
- * Execute SQL using wrangler
- */
-async function executeSQL(sql, args) {
-  const localFlag = args.local ? '--local' : '--remote';
-
-  if (args.dryRun) {
-    console.log('DRY RUN - Would execute:', sql.substring(0, 200) + '...');
-    return;
-  }
-
-  try {
-    // Write SQL to temp file to avoid command line escaping issues
-    const tempFile = `/tmp/d1-insert-${Date.now()}.sql`;
-    await fs.writeFile(tempFile, sql);
-
-    const cmd = `cd ${CONFIG.workerDir} && npx wrangler d1 execute ${CONFIG.databaseName} ${localFlag} --file=${tempFile}`;
-    execSync(cmd, { stdio: 'pipe' });
-
-    // Clean up temp file
-    await fs.unlink(tempFile);
-  } catch (error) {
-    console.error('SQL execution error:', error.message);
-    throw error;
-  }
-}
-
-/**
- * Execute SQL in batches
- */
-async function executeBatch(statements, args, label) {
-  const total = statements.length;
+async function processBatches(items, label, credentials, args) {
+  const total = items.length;
   let processed = 0;
+  let errors = 0;
 
   console.log(`\nInserting ${total} ${label}...`);
 
-  for (let i = 0; i < statements.length; i += CONFIG.batchSize) {
-    const batch = statements.slice(i, i + CONFIG.batchSize);
-    const sql = batch.join('\n');
+  for (let i = 0; i < items.length; i += CONFIG.batchSize) {
+    const batch = items.slice(i, i + CONFIG.batchSize);
 
-    await executeSQL(sql, args);
+    try {
+      // D1 HTTP API handles batches atomically - no explicit transaction needed
+      await executeBatch(batch, credentials, args.dryRun);
+      processed += batch.length;
+    } catch (error) {
+      console.error(`\n  Batch error at ${i}: ${error.message}`);
+      errors += batch.length;
+    }
 
-    processed += batch.length;
     const pct = Math.round((processed / total) * 100);
-    process.stdout.write(`\r  Progress: ${processed}/${total} (${pct}%)`);
+    process.stdout.write(`\r  Progress: ${processed}/${total} (${pct}%)${errors > 0 ? ` [${errors} errors]` : ''}`);
   }
 
   console.log(''); // New line after progress
+  return { processed, errors };
 }
 
 /**
- * Apply schema updates
+ * Delete all data from tables (clean slate)
  */
-async function applySchema(args) {
-  console.log('Checking database schema...');
+async function deleteExistingData(tables, credentials, args) {
+  console.log('\nDeleting existing data...');
 
-  // Schema has been applied via migration - skip full schema application
-  // Just verify tables exist
-  const localFlag = args.local ? '--local' : '--remote';
-
-  if (args.dryRun) {
-    console.log('DRY RUN - Would verify schema');
-    return;
-  }
-
-  try {
-    const cmd = `cd ${CONFIG.workerDir} && npx wrangler d1 execute ${CONFIG.databaseName} ${localFlag} --command="SELECT name FROM sqlite_master WHERE type='table' AND name='rag_chunks';"`;
-    const result = execSync(cmd, { stdio: 'pipe' }).toString();
-
-    if (result.includes('rag_chunks')) {
-      console.log('Schema verified - rag_chunks table exists');
-    } else {
-      console.log('Schema may need migration - run migrations first');
+  for (const table of tables) {
+    try {
+      console.log(`  Deleting from ${table}...`);
+      await executeD1Query(`DELETE FROM ${table};`, [], credentials, args.dryRun);
+      console.log(`  ✓ ${table} cleared`);
+    } catch (error) {
+      console.error(`  ✗ Error deleting from ${table}: ${error.message}`);
     }
-  } catch (error) {
-    console.error('Schema verification error:', error.message);
   }
 }
 
@@ -311,19 +448,13 @@ async function applySchema(args) {
  */
 async function main() {
   const args = parseArgs();
+  const credentials = await getCredentials();
 
   console.log('='.repeat(50));
-  console.log('D1 DATABASE INSERTION');
+  console.log('D1 DATABASE INSERTION (HTTP API)');
   console.log('='.repeat(50));
-  console.log(`Mode: ${args.dryRun ? 'DRY RUN' : args.local ? 'LOCAL' : 'REMOTE'}`);
-
-  // Apply schema first
-  await applySchema(args);
-
-  if (args.schemaOnly) {
-    console.log('\nSchema-only mode, skipping data insertion.');
-    return;
-  }
+  console.log(`Mode: ${args.dryRun ? 'DRY RUN' : 'LIVE'}`);
+  console.log(`Batch size: ${CONFIG.batchSize}`);
 
   // Find latest extracted files
   const files = await findLatestExtractedFiles();
@@ -374,44 +505,74 @@ async function main() {
   console.log(`  Valid RAG chunks: ${validChunks.length}`);
   console.log(`  Valid product images: ${validImages.length}`);
 
-  // Generate and execute SQL
-  const productSQL = validProducts.map(p => generateProductSQL(p));
-  const supportSQL = validSupport.map((s, i) => generateSupportSQL(s, i));
-  const chunkData = validChunks.map(c => generateChunkSQL(c));
-  const chunkSQL = chunkData.map(c => c.sql);
-  const imageSQL = validImages.map(i => generateProductImageSQL(i));
-
-  await executeBatch(productSQL, args, 'products');
-  await executeBatch(supportSQL, args, 'support articles');
-  await executeBatch(chunkSQL, args, 'RAG chunks');
-
-  if (imageSQL.length > 0) {
-    await executeBatch(imageSQL, args, 'product images');
+  // Delete existing data for clean slate (unless skipped)
+  if (!args.skipDelete) {
+    const tablesToDelete = [];
+    if (!args.chunksOnly) {
+      tablesToDelete.push('products', 'support_articles', 'product_images');
+    }
+    if (!args.productsOnly) {
+      tablesToDelete.push('rag_chunks');
+    }
+    await deleteExistingData(tablesToDelete, credentials, args);
   }
 
-  // Save chunk IDs for Vectorize insertion
-  const chunkMapping = chunkData.map(c => ({
-    id: c.id,
-    content: c.content,
-    metadata: c.metadata,
-  }));
+  // Generate SQL statements
+  const stats = { products: 0, support: 0, chunks: 0, images: 0 };
 
-  const mappingPath = path.join(CONFIG.extractedDir, 'chunk_ids.json');
-  await fs.writeFile(mappingPath, JSON.stringify(chunkMapping, null, 2));
-  console.log(`\nChunk ID mapping saved to: ${mappingPath}`);
+  if (!args.chunksOnly) {
+    // Products
+    const productSQL = validProducts.map(p => generateProductSQL(p.raw || p));
+    const productResult = await processBatches(productSQL, 'products', credentials, args);
+    stats.products = productResult.processed;
+
+    // Support articles
+    const supportSQL = validSupport.map((s, i) => generateSupportSQL(s, i));
+    const supportResult = await processBatches(supportSQL, 'support articles', credentials, args);
+    stats.support = supportResult.processed;
+
+    // Product images
+    if (validImages.length > 0) {
+      const imageSQL = validImages.map(i => generateProductImageSQL(i));
+      const imageResult = await processBatches(imageSQL, 'product images', credentials, args);
+      stats.images = imageResult.processed;
+    }
+  }
+
+  if (!args.productsOnly) {
+    // RAG chunks
+    const chunkData = validChunks.map(c => generateChunkSQL(c));
+    const chunkSQL = chunkData.map(c => c.sql);
+    const chunkResult = await processBatches(chunkSQL, 'RAG chunks', credentials, args);
+    stats.chunks = chunkResult.processed;
+
+    // Save chunk IDs for Vectorize insertion
+    const chunkMapping = chunkData.map(c => ({
+      id: c.id,
+      content: c.content,
+      metadata: c.metadata,
+    }));
+
+    const mappingPath = path.join(CONFIG.extractedDir, 'chunk_ids.json');
+    await fs.writeFile(mappingPath, JSON.stringify(chunkMapping, null, 2));
+    console.log(`\nChunk ID mapping saved to: ${mappingPath}`);
+  }
 
   // Summary
   console.log('\n' + '='.repeat(50));
   console.log('INSERTION COMPLETE');
   console.log('='.repeat(50));
-  console.log(`Products inserted: ${validProducts.length}`);
-  console.log(`Support articles inserted: ${validSupport.length}`);
-  console.log(`RAG chunks inserted: ${validChunks.length}`);
-  console.log(`Product images inserted: ${validImages.length}`);
+  console.log(`Products inserted: ${stats.products}`);
+  console.log(`Support articles inserted: ${stats.support}`);
+  console.log(`RAG chunks inserted: ${stats.chunks}`);
+  console.log(`Product images inserted: ${stats.images}`);
 
   if (args.dryRun) {
     console.log('\n(DRY RUN - no data was actually inserted)');
   }
 }
 
-main().catch(console.error);
+main().catch(error => {
+  console.error('Fatal error:', error);
+  process.exit(1);
+});
