@@ -18,6 +18,21 @@ import { extractGuide, validateGuide, toGuideRecord } from './extractors/guide-e
 import fs from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+
+// Get directory of this script for resolving relative paths
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+/**
+ * Resolve a config path relative to the script directory
+ */
+function resolveConfigPath(configPath) {
+  if (path.isAbsolute(configPath)) return configPath;
+  // Config paths are relative to project root, script is in scripts/scrape/
+  const normalized = configPath.replace(/^\.\/scripts\/scrape\//, './');
+  return path.resolve(__dirname, normalized);
+}
 
 /**
  * Generate cache file path from URL
@@ -26,7 +41,8 @@ function getCachePath(url) {
   const urlHash = crypto.createHash('md5').update(url).digest('hex');
   const urlObj = new URL(url);
   const safePath = urlObj.pathname.replace(/[^a-z0-9]/gi, '_').slice(0, 100);
-  return path.join(config.output.cacheDir, `${safePath}_${urlHash}`);
+  const cacheDir = resolveConfigPath(config.output.cacheDir);
+  return path.join(cacheDir, `${safePath}_${urlHash}`);
 }
 
 /**
@@ -446,12 +462,16 @@ async function main() {
   if (options.dryRun) console.log('DRY RUN - No data will be saved');
   if (options.forceRefresh) console.log('FORCE REFRESH - Ignoring cache');
   if (options.cacheOnly) console.log('CACHE ONLY - No network requests');
-  console.log(`Cache: ${config.cache.enabled ? 'enabled' : 'disabled'} (${config.output.cacheDir})`);
+  const cacheDir = resolveConfigPath(config.output.cacheDir);
+  const dataDir = resolveConfigPath(config.output.dataDir);
+  const logsDir = resolveConfigPath(config.output.logsDir);
+  console.log(`Cache: ${config.cache.enabled ? 'enabled' : 'disabled'} (${cacheDir})`);
   console.log('');
 
   // Ensure output directories exist
-  await fs.mkdir(config.output.dataDir, { recursive: true });
-  await fs.mkdir(config.output.logsDir, { recursive: true });
+  await fs.mkdir(dataDir, { recursive: true });
+  await fs.mkdir(logsDir, { recursive: true });
+  await fs.mkdir(cacheDir, { recursive: true });
 
   // Build URL queue
   let urlQueue = [];
@@ -492,7 +512,7 @@ async function main() {
   }
 
   // Parallel worker configuration
-  const PARALLEL_WORKERS = 2;
+  const PARALLEL_WORKERS = 4;
 
   /**
    * Worker function - processes a subset of URLs with its own browser
@@ -583,8 +603,8 @@ async function main() {
   console.log('\n' + '='.repeat(60));
   console.log('Saving results...');
 
-  const summary = await saveScrapedData(results, config.output.dataDir);
-  await generateSql(results, config.output.dataDir);
+  const summary = await saveScrapedData(results, dataDir);
+  await generateSql(results, dataDir);
 
   // Final summary
   const cacheHits = results.filter(r => r.fromCache).length;
@@ -600,13 +620,13 @@ async function main() {
   console.log('Cache statistics:');
   console.log(`  Cache hits: ${cacheHits}`);
   console.log(`  Network fetches: ${networkFetches}`);
-  console.log(`  Cache directory: ${config.output.cacheDir}`);
+  console.log(`  Cache directory: ${cacheDir}`);
   console.log('');
   console.log('Content extracted:');
   for (const [type, count] of Object.entries(summary.counts)) {
     if (count > 0) console.log(`  ${type}: ${count}`);
   }
-  console.log(`\nOutput saved to: ${config.output.dataDir}`);
+  console.log(`\nOutput saved to: ${dataDir}`);
 
   // Update state
   await saveState({

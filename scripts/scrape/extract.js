@@ -1,197 +1,114 @@
 /**
- * Dyson Content Extractor
+ * Cheerio-based Content Extractor
  *
- * Processes cached HTML files and extracts structured data using JSDOM.
+ * Extracts structured data from cached HTML files without opening a browser.
+ * No network requests, no Chrome, just fast HTML parsing.
+ *
  * Usage:
- *   node scripts/scrape/extract.js
- *   node scripts/scrape/extract.js --type=product
- *   node scripts/scrape/extract.js --limit=10
+ *   node extract.js                    # Extract all cached pages
+ *   node extract.js --limit=10         # Extract first 10 pages
+ *   node extract.js --type=product     # Extract only product pages
  */
 
-import { JSDOM } from 'jsdom';
+import * as cheerio from 'cheerio';
 import fs from 'fs/promises';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { config, classifyUrl } from './config.js';
-import {
-  extractProduct,
-  validateProduct,
-  toProductRecord,
-  toSpecsRecord,
-  toSupportLinksRecords,
-  toRAGChunks as productToRAGChunks,
-} from './extractors/product-extractor.js';
-import {
-  extractSupport,
-  validateSupport,
-  toSupportRecord,
-  toRAGChunks as supportToRAGChunks,
-  toFAQPairs,
-} from './extractors/support-extractor.js';
 
-// Parse command line arguments
-function parseArgs() {
-  const args = {
-    type: null, // Filter by page type (product, support, guide, etc.)
-    limit: 0,   // Limit number of pages to process (0 = all)
-    verbose: false,
-  };
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
-  for (const arg of process.argv.slice(2)) {
-    if (arg.startsWith('--type=')) {
-      args.type = arg.split('=')[1];
-    } else if (arg.startsWith('--limit=')) {
-      args.limit = parseInt(arg.split('=')[1], 10);
-    } else if (arg === '--verbose' || arg === '-v') {
-      args.verbose = true;
-    }
-  }
-
-  return args;
+/**
+ * Resolve config paths relative to script directory
+ */
+function resolveConfigPath(configPath) {
+  if (path.isAbsolute(configPath)) return configPath;
+  const normalized = configPath.replace(/^\.\/scripts\/scrape\//, './');
+  return path.resolve(__dirname, normalized);
 }
 
 /**
- * Create a mock Playwright page object from HTML using JSDOM
+ * Extract product data using Cheerio
+ * @param {cheerio.CheerioAPI} $ - Cheerio instance
+ * @param {string} url - Source URL
+ * @returns {Object} - Extracted product data
  */
-function createMockPage(html, url) {
-  const dom = new JSDOM(html, { url });
-  const document = dom.window.document;
-
-  return {
-    evaluate: async (fn, args) => {
-      // The extractors use page.evaluate() - we need to run the function
-      // with document as the context
-      const { selectors, commonSelectors, url: pageUrl } = args;
-
-      // Create a sandboxed function that has access to document
-      const sandboxedFn = new Function(
-        'document',
-        'selectors',
-        'commonSelectors',
-        'url',
-        `
-        const getText = (selector) => {
-          const el = document.querySelector(selector);
-          return el?.textContent?.trim() || null;
-        };
-
-        const getAllText = (selector) => {
-          return Array.from(document.querySelectorAll(selector))
-            .map(el => el.textContent?.trim())
-            .filter(Boolean);
-        };
-
-        const getAttr = (selector, attr) => {
-          const el = document.querySelector(selector);
-          return el?.getAttribute(attr) || null;
-        };
-
-        const getLinks = (pattern) => {
-          const links = [];
-          document.querySelectorAll('a[href]').forEach(a => {
-            const href = a.href || a.getAttribute('href');
-            if (href && pattern.test(href)) {
-              links.push({
-                url: href,
-                text: a.textContent?.trim() || '',
-              });
-            }
-          });
-          return links;
-        };
-
-        ${fn.toString().replace(/^\([^)]*\)\s*=>\s*\{/, '').replace(/\}$/, '')}
-        `
-      );
-
-      try {
-        return sandboxedFn(document, selectors, commonSelectors, pageUrl);
-      } catch (error) {
-        console.error('Evaluation error:', error.message);
-        return null;
-      }
-    },
-  };
-}
-
-/**
- * Simplified extractor that works directly with JSDOM
- */
-function extractFromDOM(dom, url, pageType) {
-  const document = dom.window.document;
-
+function extractProduct($, url) {
+  // Helper to get text content safely
   const getText = (selector) => {
-    const el = document.querySelector(selector);
-    return el?.textContent?.trim() || null;
+    const el = $(selector).first();
+    return el.length ? el.text().trim() : null;
   };
 
+  // Helper to get all text from multiple elements
   const getAllText = (selector) => {
-    return Array.from(document.querySelectorAll(selector))
-      .map(el => el.textContent?.trim())
-      .filter(Boolean);
+    return $(selector).map((_, el) => $(el).text().trim()).get().filter(Boolean);
   };
 
+  // Helper to get attribute
   const getAttr = (selector, attr) => {
-    const el = document.querySelector(selector);
-    return el?.getAttribute(attr) || null;
+    const el = $(selector).first();
+    return el.length ? el.attr(attr) : null;
   };
 
+  // Helper to get all links matching a pattern
   const getLinks = (pattern) => {
     const links = [];
-    document.querySelectorAll('a[href]').forEach(a => {
-      const href = a.href || a.getAttribute('href');
+    $('a[href]').each((_, a) => {
+      const href = $(a).attr('href');
       if (href && pattern.test(href)) {
-        links.push({ url: href, text: a.textContent?.trim() || '' });
+        links.push({
+          url: href,
+          text: $(a).text().trim() || '',
+        });
       }
     });
     return links;
   };
 
-  if (pageType === 'product') {
-    return extractProductFromDOM(document, url, getText, getAllText, getAttr, getLinks);
-  } else if (pageType === 'support') {
-    return extractSupportFromDOM(document, url, getText, getAllText, getAttr, getLinks);
-  }
-
-  return null;
-}
-
-/**
- * Extract product data from DOM
- */
-function extractProductFromDOM(document, url, getText, getAllText, getAttr, getLinks) {
-  // Product name
+  // Extract product name - try Dyson-specific selectors first
   const name = getText('.product-hero__line1') ||
                getText('.product-hero__title') ||
                getText('[data-testid="product-title"]') ||
                getText('h1');
 
+  // Extract subtitle/tagline
   const subtitle = getText('.product-hero__line2') ||
-                  getText('.product-hero__subtitle');
+                  getText('.product-hero__subtitle') ||
+                  getText('[data-testid="product-subtitle"]');
 
-  // SKU
+  // Extract SKU from URL or data attributes
   let sku = getAttr('[data-sku]', 'data-sku') ||
-            getAttr('[data-product-id]', 'data-product-id');
+            getAttr('[data-product-id]', 'data-product-id') ||
+            getAttr('[data-product-sku]', 'data-product-sku');
 
-  // Always extract URL slug for image matching (listing pages use URL-based format)
+  // Extract URL slug for image matching
   let urlSlug = null;
   const urlSlugMatch = url.match(/\/([^\/]+)\/?$/);
   if (urlSlugMatch) {
     urlSlug = urlSlugMatch[1].toUpperCase().replace(/-/g, '_');
   }
 
-  // Fall back to URL slug for SKU if no data attribute found
+  // Fall back to URL slug for SKU
   if (!sku) {
     sku = urlSlug;
   }
 
-  // Price
+  // Extract price
   let price = null;
   let originalPrice = null;
-  const priceSelectors = ['span.price', '.price__value', '.product-price', '[data-testid="price"]'];
+  const priceSelectors = [
+    'span.price',
+    '.price__value',
+    '.product-price',
+    '[data-testid="price"]',
+  ];
   for (const sel of priceSelectors) {
-    const priceEl = document.querySelector(sel);
-    if (priceEl) {
-      const priceMatch = priceEl.textContent?.match(/£([\d,]+(?:\.\d{2})?)/);
+    const priceEl = $(sel).first();
+    if (priceEl.length) {
+      const priceText = priceEl.text();
+      const priceMatch = priceText?.match(/£([\d,]+(?:\.\d{2})?)/);
       if (priceMatch) {
         price = parseFloat(priceMatch[1].replace(',', ''));
         break;
@@ -199,52 +116,142 @@ function extractProductFromDOM(document, url, getText, getAllText, getAttr, getL
     }
   }
 
-  // Category from URL
-  let category = 'general';
-  if (url.includes('vacuum') || url.includes('floor-care')) category = 'vacuum';
-  else if (url.includes('air-treatment') || url.includes('purifier')) category = 'air';
-  else if (url.includes('hair-care') || url.includes('hair')) category = 'hair';
-  else if (url.includes('lighting')) category = 'lighting';
+  // Check for sale/original price
+  const origPriceEl = $('.price--original, .was-price, [data-testid="original-price"]').first();
+  if (origPriceEl.length) {
+    const origMatch = origPriceEl.text()?.match(/£([\d,]+(?:\.\d{2})?)/);
+    if (origMatch) {
+      originalPrice = parseFloat(origMatch[1].replace(',', ''));
+    }
+  }
 
-  // Description
+  // Extract category from breadcrumb or URL
+  let category = 'general';
+  let subcategory = null;
+  const breadcrumbs = getAllText('[data-testid="breadcrumb"] a, .breadcrumb a, nav[aria-label="breadcrumb"] a');
+  if (breadcrumbs.length > 1) {
+    category = breadcrumbs[1].toLowerCase().replace(/\s+/g, '-');
+    if (breadcrumbs.length > 2) {
+      subcategory = breadcrumbs[2].toLowerCase().replace(/\s+/g, '-');
+    }
+  } else {
+    // Infer from URL
+    if (url.includes('vacuum') || url.includes('floor-care')) category = 'vacuum';
+    else if (url.includes('air-treatment') || url.includes('purifier')) category = 'air';
+    else if (url.includes('hair-care') || url.includes('hair')) category = 'hair';
+    else if (url.includes('lighting') || url.includes('light')) category = 'lighting';
+  }
+
+  // Extract description
   const description = getText('.product-description') ||
                      getText('[data-testid="product-description"]') ||
                      getAttr('meta[name="description"]', 'content');
 
-  // Features
+  // Extract key benefits/selling points
+  const keyBenefits = [];
+  const benefitSelectors = ['.key-benefit', '.product-benefit', '.selling-point', '[data-testid="benefit"]', '.feature-highlight'];
+  for (const sel of benefitSelectors) {
+    $(sel).each((_, el) => {
+      const text = $(el).text().trim();
+      if (text && text.length > 10 && text.length < 300) {
+        keyBenefits.push(text);
+      }
+    });
+  }
+
+  // Extract features from lists
   const features = [];
-  document.querySelectorAll('.feature-item, [data-testid="feature"], .product-features li').forEach(el => {
-    const text = el.textContent?.trim();
+  const featureSelector = '.features li, .feature-item, [data-testid="feature"], .product-features li, .feature-list li, .specifications-list li';
+  $(featureSelector).each((_, el) => {
+    const text = $(el).text().trim();
     if (text && text.length > 5 && text.length < 500) {
       features.push(text);
     }
   });
 
-  // Specs
+  // Extract specifications from tables and definition lists
   const specs = {};
-  document.querySelectorAll('.spec-table tr, .specifications tr').forEach(row => {
-    const cells = row.querySelectorAll('td, th');
-    if (cells.length >= 2) {
-      const key = cells[0].textContent?.trim();
-      const value = cells[1].textContent?.trim();
-      if (key && value) {
-        specs[key.toLowerCase().replace(/\s+/g, '_')] = value;
+  const specContainers = $('table, .spec-table, [data-testid="specifications"], .product-specifications, .specifications-table, .tech-specs');
+  specContainers.each((_, container) => {
+    const $container = $(container);
+
+    // Try table rows
+    $container.find('tr').each((_, row) => {
+      const cells = $(row).find('td, th');
+      if (cells.length >= 2) {
+        const key = $(cells[0]).text().trim();
+        const value = $(cells[1]).text().trim();
+        if (key && value) {
+          specs[key.toLowerCase().replace(/\s+/g, '_')] = value;
+        }
       }
-    }
+    });
+
+    // Try definition lists
+    const dts = $container.find('dt');
+    const dds = $container.find('dd');
+    dts.each((i, dt) => {
+      if (i < dds.length) {
+        const key = $(dt).text().trim();
+        const value = $(dds[i]).text().trim();
+        if (key && value) {
+          specs[key.toLowerCase().replace(/\s+/g, '_')] = value;
+        }
+      }
+    });
+
+    // Try key-value pairs
+    $container.find('.spec-row, .spec-item').each((_, row) => {
+      const label = $(row).find('.spec-label, .spec-key').text().trim();
+      const value = $(row).find('.spec-value').text().trim();
+      if (label && value) {
+        specs[label.toLowerCase().replace(/\s+/g, '_')] = value;
+      }
+    });
   });
 
-  // Images
+  // Extract image URLs
   const images = [];
-  document.querySelectorAll('.gallery img, .product-gallery img, picture img').forEach(img => {
-    const src = img.src || img.getAttribute('data-src');
+  const imageSelector = '.product-gallery img, [data-testid="product-image"], .gallery img, picture img, .product-image img';
+  $(imageSelector).each((_, img) => {
+    const src = $(img).attr('src') || $(img).attr('data-src') || $(img).attr('data-lazy-src');
     if (src && !images.includes(src) && !src.includes('data:image')) {
       images.push(src);
     }
   });
 
-  // Series detection
+  // Hero/main image
+  const heroImg = $('.hero-image img, .product-hero img, [data-testid="hero-image"], .product-hero__image img, .main-product-image img').first();
+  if (heroImg.length) {
+    const heroSrc = heroImg.attr('src');
+    if (heroSrc && !images.includes(heroSrc)) {
+      images.unshift(heroSrc);
+    }
+  }
+
+  // Extract "in the box" contents
+  const inTheBox = getAllText('.in-the-box li, .included-items li, .whats-in-the-box li, [data-testid="in-the-box"] li');
+
+  // Extract variant information (colors, models)
+  const variants = [];
+  const variantSelector = '.variants button, .color-option, [data-variant], .variant-selector button, .color-selector button, [data-color]';
+  $(variantSelector).each((_, el) => {
+    const variantName = $(el).attr('aria-label') ||
+                       $(el).attr('title') ||
+                       $(el).attr('data-color') ||
+                       $(el).text().trim();
+    if (variantName && !variants.includes(variantName)) {
+      variants.push(variantName);
+    }
+  });
+
+  // Extract series from name or URL
   let series = null;
-  const seriesPatterns = [/V(\d+)/i, /Gen(\d+)/i, /Supersonic/i, /Airwrap/i, /Corrale/i, /Purifier/i, /Detect/i, /Outsize/i];
+  const seriesPatterns = [
+    /V(\d+)/i, /Gen(\d+)/i, /Supersonic/i, /Airwrap/i, /Corrale/i,
+    /Purifier/i, /Humidify/i, /Lightcycle/i, /Airstrait/i, /Detect/i,
+    /Outsize/i, /Ball/i, /Big Ball/i, /Cinetic/i,
+  ];
   for (const pattern of seriesPatterns) {
     const match = (name || url).match(pattern);
     if (match) {
@@ -253,29 +260,82 @@ function extractProductFromDOM(document, url, getText, getAllText, getAttr, getL
     }
   }
 
-  // Support/Guide links
-  const supportLinks = getLinks(/\/support\//i).slice(0, 10);
-  const guideLinks = getLinks(/\/(guide|manual|journey\/guides)\//i).slice(0, 10);
+  // Support and guide links
+  const supportLinks = getLinks(/\/support\//i);
+  const guideLinks = getLinks(/\/(guide|manual|instruction|how-to|journey\/guides)\//i);
+  const downloadLinks = [];
+  $('a[href*=".pdf"], a[download]').each((_, a) => {
+    const href = $(a).attr('href');
+    if (href) {
+      downloadLinks.push({
+        url: href,
+        text: $(a).text().trim() || 'Download',
+        type: href.includes('.pdf') ? 'pdf' : 'other',
+      });
+    }
+  });
 
-  // Classification
-  const content = ((name || '') + ' ' + (subtitle || '') + ' ' + (description || '') + ' ' + features.join(' ')).toLowerCase();
+  // Customer-focused classification
+  const content = (
+    (name || '') + ' ' +
+    (subtitle || '') + ' ' +
+    (description || '') + ' ' +
+    features.join(' ') +
+    keyBenefits.join(' ')
+  ).toLowerCase();
 
+  // Feature tags for filtering
   const featureTags = [];
   if (content.includes('pet') || content.includes('animal')) featureTags.push('pet-hair');
-  if (content.includes('allergy') || content.includes('hepa')) featureTags.push('allergy-friendly');
-  if (content.includes('cordless')) featureTags.push('cordless');
+  if (content.includes('allergy') || content.includes('hepa') || content.includes('asthma')) featureTags.push('allergy-friendly');
+  if (content.includes('cordless') || content.includes('cord-free')) featureTags.push('cordless');
   if (content.includes('laser') || content.includes('detect')) featureTags.push('laser-detect');
-  if (content.includes('smart') || content.includes('app')) featureTags.push('smart-connected');
+  if (content.includes('smart') || content.includes('app') || content.includes('connected')) featureTags.push('smart-connected');
   if (content.includes('powerful') || content.includes('suction')) featureTags.push('powerful');
-  if (content.includes('lightweight')) featureTags.push('lightweight');
+  if (content.includes('lightweight') || content.includes('light')) featureTags.push('lightweight');
+  if (content.includes('quiet') || content.includes('silent')) featureTags.push('quiet');
+  if (content.includes('whole home') || content.includes('whole-home')) featureTags.push('whole-home');
+  if (content.includes('handheld') || content.includes('hand-held')) featureTags.push('handheld');
+  if (content.includes('robot')) featureTags.push('robot');
+  if (content.includes('upright')) featureTags.push('upright');
+  if (content.includes('stick')) featureTags.push('stick');
+  if (content.includes('car') || content.includes('vehicle')) featureTags.push('car-cleaning');
+  if (content.includes('mattress') || content.includes('bed')) featureTags.push('mattress-cleaning');
+  if (content.includes('hair dryer') || content.includes('hairdryer')) featureTags.push('hair-dryer');
+  if (content.includes('straighten')) featureTags.push('straightener');
+  if (content.includes('curl') || content.includes('styling')) featureTags.push('styling');
 
+  // Use case classification
   const useCases = [];
-  if (content.includes('pet')) useCases.push('homes-with-pets');
-  if (content.includes('allergy') || content.includes('hepa')) useCases.push('allergy-sufferers');
-  if (content.includes('large') || content.includes('whole home')) useCases.push('large-homes');
-  if (content.includes('compact') || content.includes('small')) useCases.push('small-spaces');
-  if (content.includes('stairs') || content.includes('car')) useCases.push('stairs-and-car');
+  if (content.includes('pet') || content.includes('animal') || content.includes('hair')) {
+    useCases.push('homes-with-pets');
+  }
+  if (content.includes('allergy') || content.includes('hepa') || content.includes('purif') || content.includes('asthma')) {
+    useCases.push('allergy-sufferers');
+  }
+  if (content.includes('large') || content.includes('big') || content.includes('whole home') || content.includes('runtime')) {
+    useCases.push('large-homes');
+  }
+  if (content.includes('compact') || content.includes('small') || content.includes('apartment') || content.includes('lightweight')) {
+    useCases.push('small-spaces');
+  }
+  if (content.includes('stairs') || content.includes('car') || content.includes('furniture') || content.includes('handheld')) {
+    useCases.push('stairs-and-car');
+  }
+  if (content.includes('hard floor') || content.includes('hardwood') || content.includes('tile')) {
+    useCases.push('hard-floors');
+  }
+  if (content.includes('carpet') || content.includes('deep clean')) {
+    useCases.push('carpets');
+  }
+  if (content.includes('quick') || content.includes('everyday') || content.includes('daily')) {
+    useCases.push('daily-cleaning');
+  }
+  if (content.includes('deep clean') || content.includes('thorough')) {
+    useCases.push('deep-cleaning');
+  }
 
+  // Price tier classification
   let priceTier = null;
   if (price) {
     if (price < 300) priceTier = 'budget';
@@ -284,33 +344,57 @@ function extractProductFromDOM(document, url, getText, getAllText, getAttr, getL
     else priceTier = 'flagship';
   }
 
+  // Determine if on sale
+  const onSale = originalPrice && price && originalPrice > price;
+  const discountPercent = onSale ? Math.round((1 - price / originalPrice) * 100) : null;
+
   return {
     sku,
-    urlSlug, // URL-based slug for matching with listing page images
+    urlSlug,
     name,
     subtitle,
     category,
+    subcategory,
     series,
     price,
     originalPrice,
+    onSale,
+    discountPercent,
     priceTier,
     description,
+    keyBenefits,
     features,
     specs,
     images,
+    inTheBox,
+    variants,
     featureTags: [...new Set(featureTags)],
     useCases: [...new Set(useCases)],
-    supportLinks,
-    guideLinks,
+    supportLinks: supportLinks.slice(0, 10),
+    guideLinks: guideLinks.slice(0, 10),
+    downloadLinks: downloadLinks.slice(0, 10),
     sourceUrl: url,
     extractedAt: new Date().toISOString(),
   };
 }
 
 /**
- * Extract support data from DOM
+ * Extract support article data using Cheerio
+ * @param {cheerio.CheerioAPI} $ - Cheerio instance
+ * @param {string} url - Source URL
+ * @returns {Object} - Extracted support data
  */
-function extractSupportFromDOM(document, url, getText, getAllText, getAttr, getLinks) {
+function extractSupport($, url) {
+  const getText = (selector) => {
+    const el = $(selector).first();
+    return el.length ? el.text().trim() : null;
+  };
+
+  const getAttr = (selector, attr) => {
+    const el = $(selector).first();
+    return el.length ? el.attr(attr) : null;
+  };
+
   // Title
   const title = getText('.support-article__title') ||
                getText('[data-testid="article-title"]') ||
@@ -323,39 +407,29 @@ function extractSupportFromDOM(document, url, getText, getAllText, getAttr, getL
   let solution = '';
   const contentSelectors = ['.support-article__content', '.article-content', '[data-testid="article-body"]', 'main', 'article'];
   for (const sel of contentSelectors) {
-    const el = document.querySelector(sel);
-    if (el) {
-      const paragraphs = el.querySelectorAll('p, li, h2, h3');
-      solution = Array.from(paragraphs)
-        .map(p => {
-          const tag = p.tagName.toLowerCase();
-          const text = p.textContent?.trim();
-          if (!text || text.length < 5) return null;
-          if (tag.startsWith('h')) return `\n## ${text}\n`;
-          if (tag === 'li') return `• ${text}`;
-          return text;
-        })
-        .filter(Boolean)
-        .join('\n\n');
+    const el = $(sel);
+    if (el.length) {
+      const paragraphs = el.find('p, li, h2, h3');
+      solution = paragraphs.map((_, p) => {
+        const tag = p.tagName.toLowerCase();
+        const text = $(p).text().trim();
+        if (!text || text.length < 5) return null;
+        if (tag.startsWith('h')) return `\n## ${text}\n`;
+        if (tag === 'li') return `• ${text}`;
+        return text;
+      }).get().filter(Boolean).join('\n\n');
       if (solution.length > 100) break;
     }
   }
 
   // Steps
   const steps = [];
-  document.querySelectorAll('.step-by-step li, .instruction-step, [data-testid="step"], .numbered-steps li').forEach((el, i) => {
-    const text = el.textContent?.trim();
+  $('.step-by-step li, .instruction-step, [data-testid="step"], .numbered-steps li').each((i, el) => {
+    const text = $(el).text().trim();
     if (text && text.length > 5) {
       steps.push({ number: i + 1, text });
     }
   });
-
-  // Extract URL slug for image matching (listing pages use this format)
-  let urlSlug = null;
-  const urlSlugMatch = url.match(/\/([^\/]+)\/?$/);
-  if (urlSlugMatch) {
-    urlSlug = urlSlugMatch[1].toUpperCase().replace(/-/g, '_');
-  }
 
   // Infer product from URL
   let inferredProductLine = null;
@@ -365,7 +439,7 @@ function extractSupportFromDOM(document, url, getText, getAllText, getAttr, getL
     inferredProductLine = urlMatch[0].toUpperCase();
   }
 
-  // Symptoms
+  // Symptoms detection
   const content = ((title || '') + ' ' + (subtitle || '') + ' ' + solution).toLowerCase();
   const symptomPatterns = {
     power: ['not working', 'won\'t turn on', 'no power', 'not charging'],
@@ -432,263 +506,477 @@ function extractSupportFromDOM(document, url, getText, getAllText, getAttr, getL
 }
 
 /**
- * Generate RAG chunks from extracted data
+ * Extract listing page data using Cheerio
+ * @param {cheerio.CheerioAPI} $ - Cheerio instance
+ * @param {string} url - Source URL
+ * @returns {Object} - Extracted listing data
  */
-function generateRAGChunks(data, pageType) {
-  const chunks = [];
+function extractListing($, url) {
+  const products = [];
 
-  if (pageType === 'product' && data.name) {
-    const baseMetadata = {
-      sku: data.sku,
-      name: data.name,
-      category: data.category,
-      series: data.series,
-      priceTier: data.priceTier,
-      featureTags: data.featureTags,
-      useCases: data.useCases,
-      sourceUrl: data.sourceUrl,
-    };
+  // Find product cards
+  const cardSelectors = [
+    '[data-testid="product-card"]',
+    '.product-card',
+    '.product-tile',
+    '[class*="ProductCard"]',
+    '[class*="product-card"]',
+  ];
 
-    // Overview chunk
-    if (data.description) {
-      chunks.push({
-        content: `${data.name}${data.subtitle ? ' - ' + data.subtitle : ''}\n\n${data.description}`,
-        chunkType: 'product-overview',
-        metadata: { ...baseMetadata, price: data.price },
-      });
-    }
-
-    // Features chunk
-    if (data.features && data.features.length > 0) {
-      chunks.push({
-        content: `${data.name} Features:\n${data.features.map(f => '• ' + f).join('\n')}`,
-        chunkType: 'product-features',
-        metadata: baseMetadata,
-      });
-    }
-
-    // Use case chunk
-    if (data.useCases && data.useCases.length > 0) {
-      const useCaseDescriptions = {
-        'homes-with-pets': 'excellent for homes with pets',
-        'allergy-sufferers': 'ideal for allergy sufferers',
-        'large-homes': 'suitable for large homes',
-        'small-spaces': 'perfect for small apartments',
-        'stairs-and-car': 'great for stairs and car cleaning',
-      };
-      const useCaseText = data.useCases.map(uc => useCaseDescriptions[uc] || uc).join(', ');
-      chunks.push({
-        content: `${data.name} is ${useCaseText}.${data.price ? ` Price: £${data.price}` : ''}`,
-        chunkType: 'product-recommendation',
-        metadata: baseMetadata,
-      });
-    }
+  let cards = $();
+  for (const sel of cardSelectors) {
+    cards = $(sel);
+    if (cards.length > 0) break;
   }
 
-  if (pageType === 'support' && data.title) {
-    const baseMetadata = {
-      title: data.title,
-      category: data.category,
-      productLine: data.inferredProductLine,
-      symptoms: data.symptoms,
-      difficulty: data.difficulty,
-      sourceUrl: data.sourceUrl,
-    };
+  cards.each((_, card) => {
+    const $card = $(card);
 
-    // Problem chunk
+    const link = $card.find('a[href]').first();
+    const productUrl = link.attr('href');
+    const name = $card.find('h2, h3, .product-name, .product-title, [class*="title"]').first().text().trim();
+
+    let price = null;
+    const priceText = $card.find('.price, [class*="price"]').first().text();
+    const priceMatch = priceText?.match(/£([\d,]+(?:\.\d{2})?)/);
+    if (priceMatch) {
+      price = parseFloat(priceMatch[1].replace(',', ''));
+    }
+
+    const img = $card.find('img').first();
+    const image = img.attr('src') || img.attr('data-src');
+
+    const badges = $card.find('.badge, .tag, [class*="badge"]').map((_, el) => $(el).text().trim()).get();
+
+    if (name || productUrl) {
+      products.push({ name, url: productUrl, price, image, badges });
+    }
+  });
+
+  let category = 'general';
+  if (url.includes('vacuum')) category = 'vacuum-cleaners';
+  else if (url.includes('air-treatment')) category = 'air-treatment';
+  else if (url.includes('hair-care')) category = 'hair-care';
+  else if (url.includes('lighting')) category = 'lighting';
+
+  return {
+    category,
+    products,
+    totalProducts: products.length,
+    sourceUrl: url,
+    extractedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Validate extracted product data
+ */
+function validateProduct(product) {
+  const errors = [];
+  const warnings = [];
+  let qualityScore = 100;
+
+  if (!product.name) {
+    errors.push('Missing product name');
+    qualityScore -= 30;
+  }
+  if (!product.sku) {
+    warnings.push('Missing SKU');
+    qualityScore -= 5;
+  }
+  if (!product.price) {
+    warnings.push('Missing price');
+    qualityScore -= 10;
+  }
+  if (!product.description) {
+    warnings.push('Missing description');
+    qualityScore -= 15;
+  }
+  if (!product.images || product.images.length === 0) {
+    warnings.push('No images found');
+    qualityScore -= 5;
+  }
+  if (!product.features || product.features.length === 0) {
+    warnings.push('No features extracted');
+    qualityScore -= 10;
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+    qualityScore: Math.max(0, qualityScore),
+  };
+}
+
+/**
+ * Convert product to database record format
+ */
+function toProductRecord(product) {
+  return {
+    sku: product.sku || `SCRAPED_${Date.now()}`,
+    url_slug: product.urlSlug,
+    name: product.name || 'Unknown Product',
+    subtitle: product.subtitle,
+    category: product.category || 'general',
+    subcategory: product.subcategory,
+    series: product.series,
+    price: product.price,
+    original_price: product.originalPrice || product.price,
+    on_sale: product.onSale || false,
+    discount_percent: product.discountPercent,
+    price_tier: product.priceTier,
+    description: product.description,
+    short_description: product.description?.substring(0, 200),
+    key_benefits: JSON.stringify(product.keyBenefits || []),
+    feature_tags: Array.isArray(product.featureTags) ? product.featureTags.join(',') : product.featureTags,
+    use_cases: Array.isArray(product.useCases) ? product.useCases.join(',') : product.useCases,
+    warranty_years: 2,
+    in_stock: true,
+    source_url: product.sourceUrl,
+    extracted_at: product.extractedAt,
+  };
+}
+
+/**
+ * Generate RAG-optimized text chunks from product
+ */
+function toRAGChunks(product) {
+  const chunks = [];
+  const baseMetadata = {
+    sku: product.sku,
+    name: product.name,
+    category: product.category,
+    series: product.series,
+    priceTier: product.priceTier,
+    featureTags: product.featureTags,
+    useCases: product.useCases,
+    sourceUrl: product.sourceUrl,
+  };
+
+  if (product.description) {
     chunks.push({
-      content: data.subtitle ? `${data.title}\n${data.subtitle}` : data.title,
-      chunkType: 'support-problem',
+      content: `${product.name}${product.subtitle ? ' - ' + product.subtitle : ''}\n\n${product.description}`,
+      chunkType: 'product-overview',
+      metadata: { ...baseMetadata, price: product.price },
+    });
+  }
+
+  if (product.features && product.features.length > 0) {
+    chunks.push({
+      content: `${product.name} Features:\n${product.features.map(f => '• ' + f).join('\n')}`,
+      chunkType: 'product-features',
       metadata: baseMetadata,
     });
+  }
 
-    // Solution chunk
-    if (data.solution && data.solution.length > 100) {
-      chunks.push({
-        content: `${data.title}\n\n${data.solution.substring(0, 1500)}`,
-        chunkType: 'support-solution',
-        metadata: baseMetadata,
-      });
-    }
+  if (product.keyBenefits && product.keyBenefits.length > 0) {
+    chunks.push({
+      content: `${product.name} Key Benefits:\n${product.keyBenefits.map(b => '• ' + b).join('\n')}`,
+      chunkType: 'product-benefits',
+      metadata: baseMetadata,
+    });
+  }
 
-    // Steps chunk
-    if (data.steps && data.steps.length > 0) {
-      const stepsText = data.steps.map(s => `${s.number}. ${s.text}`).join('\n');
-      chunks.push({
-        content: `${data.title} - Step-by-step guide:\n\n${stepsText}`,
-        chunkType: 'support-steps',
-        metadata: { ...baseMetadata, stepCount: data.steps.length },
-      });
-    }
+  if (product.specs && Object.keys(product.specs).length > 0) {
+    const specText = Object.entries(product.specs)
+      .map(([key, value]) => `${key.replace(/_/g, ' ')}: ${value}`)
+      .join('\n');
+    chunks.push({
+      content: `${product.name} Specifications:\n${specText}`,
+      chunkType: 'product-specs',
+      metadata: baseMetadata,
+    });
+  }
 
-    // Symptoms chunk
-    if (data.symptoms && data.symptoms.length > 0) {
-      chunks.push({
-        content: `If your ${data.inferredProductLine || 'Dyson'} has these symptoms: ${data.symptoms.join(', ')}. This article about "${data.title}" may help.`,
-        chunkType: 'support-symptoms',
-        metadata: baseMetadata,
-      });
-    }
+  if (product.inTheBox && product.inTheBox.length > 0) {
+    chunks.push({
+      content: `${product.name} - What's in the box:\n${product.inTheBox.map(i => '• ' + i).join('\n')}`,
+      chunkType: 'product-contents',
+      metadata: baseMetadata,
+    });
+  }
+
+  if (product.useCases && product.useCases.length > 0) {
+    const useCaseDescriptions = {
+      'homes-with-pets': 'excellent for homes with pets, removing pet hair effectively',
+      'allergy-sufferers': 'ideal for allergy sufferers with advanced filtration',
+      'large-homes': 'suitable for large homes with extended runtime',
+      'small-spaces': 'perfect for small apartments and compact spaces',
+      'stairs-and-car': 'great for cleaning stairs, cars, and furniture',
+      'hard-floors': 'optimized for hard floors like hardwood and tile',
+      'carpets': 'designed for deep carpet cleaning',
+      'daily-cleaning': 'perfect for quick everyday cleaning',
+      'deep-cleaning': 'thorough deep cleaning capability',
+    };
+    const useCaseText = product.useCases
+      .map(uc => useCaseDescriptions[uc] || uc)
+      .join(', ');
+    chunks.push({
+      content: `${product.name} is ${useCaseText}.${product.price ? ` Price: £${product.price}` : ''}`,
+      chunkType: 'product-recommendation',
+      metadata: baseMetadata,
+    });
   }
 
   return chunks;
 }
 
 /**
- * Main extraction process
+ * Generate RAG chunks from support data
  */
-async function runExtraction() {
-  const args = parseArgs();
-  const cacheDir = config.output.cacheDir;
-  const outputDir = config.output.extractedDir || path.join(path.dirname(cacheDir), 'extracted');
+function toSupportRAGChunks(data) {
+  const chunks = [];
+  const baseMetadata = {
+    title: data.title,
+    category: data.category,
+    productLine: data.inferredProductLine,
+    symptoms: data.symptoms,
+    difficulty: data.difficulty,
+    sourceUrl: data.sourceUrl,
+  };
 
-  console.log('Starting extraction from cached HTML files...\n');
+  // Problem chunk
+  chunks.push({
+    content: data.subtitle ? `${data.title}\n${data.subtitle}` : data.title,
+    chunkType: 'support-problem',
+    metadata: baseMetadata,
+  });
+
+  // Solution chunk
+  if (data.solution && data.solution.length > 100) {
+    chunks.push({
+      content: `${data.title}\n\n${data.solution.substring(0, 1500)}`,
+      chunkType: 'support-solution',
+      metadata: baseMetadata,
+    });
+  }
+
+  // Steps chunk
+  if (data.steps && data.steps.length > 0) {
+    const stepsText = data.steps.map(s => `${s.number}. ${s.text}`).join('\n');
+    chunks.push({
+      content: `${data.title} - Step-by-step guide:\n\n${stepsText}`,
+      chunkType: 'support-steps',
+      metadata: { ...baseMetadata, stepCount: data.steps.length },
+    });
+  }
+
+  // Symptoms chunk
+  if (data.symptoms && data.symptoms.length > 0) {
+    chunks.push({
+      content: `If your ${data.inferredProductLine || 'Dyson'} has these symptoms: ${data.symptoms.join(', ')}. This article about "${data.title}" may help.`,
+      chunkType: 'support-symptoms',
+      metadata: baseMetadata,
+    });
+  }
+
+  return chunks;
+}
+
+/**
+ * Parse command line arguments
+ */
+function parseArgs() {
+  const args = process.argv.slice(2);
+  const options = {
+    limit: null,
+    type: null,  // 'product', 'listing', 'support'
+    verbose: false,
+  };
+
+  for (const arg of args) {
+    if (arg.startsWith('--limit=')) {
+      options.limit = parseInt(arg.split('=')[1]);
+    } else if (arg.startsWith('--type=')) {
+      options.type = arg.split('=')[1];
+    } else if (arg === '--verbose' || arg === '-v') {
+      options.verbose = true;
+    }
+  }
+
+  return options;
+}
+
+/**
+ * Main extraction function
+ */
+async function main() {
+  const options = parseArgs();
+  const cacheDir = resolveConfigPath(config.output.cacheDir);
+  const extractedDir = resolveConfigPath(config.output.extractedDir);
+
+  console.log('='.repeat(60));
+  console.log('Cheerio-based Content Extractor');
+  console.log('(No browser, no network requests)');
+  console.log('='.repeat(60));
+  console.log(`Cache directory: ${cacheDir}`);
+  console.log(`Output directory: ${extractedDir}`);
+  if (options.limit) console.log(`Limit: ${options.limit}`);
+  if (options.type) console.log(`Type filter: ${options.type}`);
+  console.log('');
 
   // Ensure output directory exists
-  await fs.mkdir(outputDir, { recursive: true });
+  await fs.mkdir(extractedDir, { recursive: true });
 
-  // Get all meta.json files
+  // Find all cached HTML files
   const files = await fs.readdir(cacheDir);
-  const metaFiles = files.filter(f => f.endsWith('.meta.json'));
+  const htmlFiles = files.filter(f => f.endsWith('.html'));
 
-  console.log(`Found ${metaFiles.length} cached pages\n`);
+  console.log(`Found ${htmlFiles.length} cached HTML files\n`);
 
   const results = {
     products: [],
+    listings: [],
     support: [],
-    other: [],
     errors: [],
-    chunks: [],
   };
 
   let processed = 0;
-  let skipped = 0;
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
 
-  for (const metaFile of metaFiles) {
-    if (args.limit > 0 && processed >= args.limit) break;
+  for (const htmlFile of htmlFiles) {
+    if (options.limit && processed >= options.limit) break;
+
+    // Read metadata to get URL
+    const metaFile = htmlFile.replace('.html', '.meta.json');
+    const metaPath = path.join(cacheDir, metaFile);
+
+    let url = null;
+    let pageType = null;
 
     try {
-      // Read metadata
-      const metaPath = path.join(cacheDir, metaFile);
       const metaContent = await fs.readFile(metaPath, 'utf-8');
       const meta = JSON.parse(metaContent);
+      url = meta.url;
+      pageType = meta.pageType || classifyUrl(url);
+    } catch {
+      console.log(`  [SKIP] No metadata for ${htmlFile}`);
+      continue;
+    }
 
-      // Classify URL - classifyUrl returns the type string directly
-      const pageType = classifyUrl(meta.url);
+    // Apply type filter
+    if (options.type && pageType !== options.type) {
+      continue;
+    }
 
-      // Filter by type if specified
-      if (args.type && pageType !== args.type) {
-        skipped++;
-        continue;
-      }
+    // Skip non-extractable types
+    if (!pageType || !['product', 'listing', 'support'].includes(pageType)) {
+      continue;
+    }
 
-      // Skip non-product/support for now
-      if (pageType !== 'product' && pageType !== 'support') {
-        skipped++;
-        continue;
-      }
+    processed++;
+    console.log(`[${processed}] [${pageType}] ${url}`);
 
-      // Read HTML
-      const htmlFile = metaFile.replace('.meta.json', '.html');
+    try {
+      // Read HTML file
       const htmlPath = path.join(cacheDir, htmlFile);
       const html = await fs.readFile(htmlPath, 'utf-8');
 
-      // Parse with JSDOM
-      const dom = new JSDOM(html, { url: meta.url });
+      // Parse with Cheerio (fast, no JS execution)
+      const $ = cheerio.load(html);
 
-      // Extract data
-      const data = extractFromDOM(dom, meta.url, pageType);
+      // Extract based on page type
+      if (pageType === 'product') {
+        const product = extractProduct($, url);
+        const validation = validateProduct(product);
 
-      if (data) {
-        // Generate RAG chunks
-        const chunks = generateRAGChunks(data, pageType);
-        results.chunks.push(...chunks);
+        if (validation.valid) {
+          results.products.push({
+            ...toProductRecord(product),
+            specs: product.specs,
+            images: product.images,
+            raw: product,
+          });
 
-        if (pageType === 'product') {
-          results.products.push(data);
-        } else if (pageType === 'support') {
-          results.support.push(data);
+          if (options.verbose && validation.warnings.length > 0) {
+            console.log(`    Warnings: ${validation.warnings.join(', ')}`);
+          }
+        } else {
+          console.log(`    Errors: ${validation.errors.join(', ')}`);
+          results.errors.push({ url, pageType, errors: validation.errors });
         }
-
-        processed++;
-
-        if (args.verbose || processed % 50 === 0) {
-          console.log(`[${processed}] ${pageType}: ${data.name || data.title || meta.url}`);
+      } else if (pageType === 'listing') {
+        const listing = extractListing($, url);
+        results.listings.push(listing);
+        console.log(`    Found ${listing.totalProducts} products`);
+      } else if (pageType === 'support') {
+        const support = extractSupport($, url);
+        if (support.title) {
+          results.support.push(support);
+        } else {
+          results.errors.push({ url, pageType, errors: ['Missing title'] });
         }
       }
-
-      // Cleanup DOM
-      dom.window.close();
 
     } catch (error) {
-      results.errors.push({
-        file: metaFile,
-        error: error.message,
-      });
-      if (args.verbose) {
-        console.error(`Error processing ${metaFile}:`, error.message);
-      }
+      console.log(`    Error: ${error.message}`);
+      results.errors.push({ url, pageType, errors: [error.message] });
     }
   }
 
   // Save results
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  console.log('\n' + '='.repeat(60));
+  console.log('Saving results...');
 
-  await fs.writeFile(
-    path.join(outputDir, `products_${timestamp}.json`),
-    JSON.stringify(results.products, null, 2)
-  );
-
-  await fs.writeFile(
-    path.join(outputDir, `support_${timestamp}.json`),
-    JSON.stringify(results.support, null, 2)
-  );
-
-  await fs.writeFile(
-    path.join(outputDir, `chunks_${timestamp}.json`),
-    JSON.stringify(results.chunks, null, 2)
-  );
-
-  if (results.errors.length > 0) {
-    await fs.writeFile(
-      path.join(outputDir, `errors_${timestamp}.json`),
-      JSON.stringify(results.errors, null, 2)
-    );
-  }
-
-  // Summary
-  console.log('\n' + '='.repeat(50));
-  console.log('EXTRACTION COMPLETE');
-  console.log('='.repeat(50));
-  console.log(`Products extracted: ${results.products.length}`);
-  console.log(`Support articles:   ${results.support.length}`);
-  console.log(`RAG chunks:         ${results.chunks.length}`);
-  console.log(`Errors:             ${results.errors.length}`);
-  console.log(`Skipped:            ${skipped}`);
-  console.log(`\nOutput saved to: ${outputDir}`);
-
-  // Show sample
   if (results.products.length > 0) {
-    console.log('\nSample product:');
-    const sample = results.products[0];
-    console.log(`  Name: ${sample.name}`);
-    console.log(`  Price: £${sample.price || 'N/A'}`);
-    console.log(`  Category: ${sample.category}`);
-    console.log(`  Features: ${sample.featureTags?.join(', ') || 'none'}`);
-    console.log(`  Use cases: ${sample.useCases?.join(', ') || 'none'}`);
+    const productsPath = path.join(extractedDir, `products_${timestamp}.json`);
+    await fs.writeFile(productsPath, JSON.stringify(results.products, null, 2));
+    console.log(`Saved ${results.products.length} products to ${productsPath}`);
+
+    // Generate RAG chunks
+    const allChunks = [];
+    for (const product of results.products) {
+      const chunks = toRAGChunks(product.raw);
+      allChunks.push(...chunks);
+    }
+    const chunksPath = path.join(extractedDir, `chunks_${timestamp}.json`);
+    await fs.writeFile(chunksPath, JSON.stringify(allChunks, null, 2));
+    console.log(`Generated ${allChunks.length} RAG chunks to ${chunksPath}`);
   }
 
   if (results.support.length > 0) {
-    console.log('\nSample support article:');
-    const sample = results.support[0];
-    console.log(`  Title: ${sample.title}`);
-    console.log(`  Category: ${sample.category}`);
-    console.log(`  Symptoms: ${sample.symptoms?.join(', ') || 'none'}`);
-    console.log(`  Difficulty: ${sample.difficulty}`);
+    const supportPath = path.join(extractedDir, `support_${timestamp}.json`);
+    await fs.writeFile(supportPath, JSON.stringify(results.support, null, 2));
+    console.log(`Saved ${results.support.length} support articles to ${supportPath}`);
+
+    // Generate support RAG chunks
+    const supportChunks = [];
+    for (const support of results.support) {
+      const chunks = toSupportRAGChunks(support);
+      supportChunks.push(...chunks);
+    }
+    if (supportChunks.length > 0) {
+      const supportChunksPath = path.join(extractedDir, `support_chunks_${timestamp}.json`);
+      await fs.writeFile(supportChunksPath, JSON.stringify(supportChunks, null, 2));
+      console.log(`Generated ${supportChunks.length} support RAG chunks`);
+    }
   }
 
-  return results;
+  if (results.listings.length > 0) {
+    const listingsPath = path.join(extractedDir, `listings_${timestamp}.json`);
+    await fs.writeFile(listingsPath, JSON.stringify(results.listings, null, 2));
+    console.log(`Saved ${results.listings.length} listings to ${listingsPath}`);
+  }
+
+  if (results.errors.length > 0) {
+    const errorsPath = path.join(extractedDir, `errors_${timestamp}.json`);
+    await fs.writeFile(errorsPath, JSON.stringify(results.errors, null, 2));
+    console.log(`Saved ${results.errors.length} errors to ${errorsPath}`);
+  }
+
+  // Summary
+  console.log('\n' + '='.repeat(60));
+  console.log('Extraction Complete!');
+  console.log('='.repeat(60));
+  console.log(`Processed: ${processed} files`);
+  console.log(`Products: ${results.products.length}`);
+  console.log(`Listings: ${results.listings.length}`);
+  console.log(`Support: ${results.support.length}`);
+  console.log(`Errors: ${results.errors.length}`);
 }
 
-// Run
-runExtraction().catch(console.error);
+main().catch(error => {
+  console.error('Fatal error:', error);
+  process.exit(1);
+});
