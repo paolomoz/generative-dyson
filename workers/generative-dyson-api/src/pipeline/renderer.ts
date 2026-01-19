@@ -169,7 +169,7 @@ function renderProductCards(
       </div>
       <div class="product-card-info">
         <h3 class="product-card-name">${escapeHtml(p.name)}</h3>
-        <p class="product-card-price">£${p.price.toFixed(2)}</p>
+        ${p.price != null ? `<p class="product-card-price">£${p.price.toFixed(2)}</p>` : ''}
         ${p.features?.length ? `
           <ul class="product-card-features">
             ${p.features.map(f => `<li>${escapeHtml(f)}</li>`).join('')}
@@ -227,9 +227,11 @@ function renderProductDetailCard(
             ${p.features.slice(0, 4).map(f => `<li>${escapeHtml(f)}</li>`).join('')}
           </ul>
         ` : ''}
+        ${p.price != null ? `
         <div class="product-detail-price">
           <span class="price-current">£${p.price.toFixed(2)}</span>
         </div>
+        ` : ''}
         <div class="product-detail-actions">
           <a href="${p.url || `https://www.dyson.co.uk/search?q=${encodeURIComponent(p.name)}`}" class="btn-primary">See details</a>
         </div>
@@ -513,7 +515,7 @@ function renderVerdict(content: Record<string, unknown>): RenderedBlock {
         ${product.image ? `<img src="${product.image}" alt="${escapeHtml(product.name)}">` : ''}
         <div>
           <strong>${escapeHtml(product.name)}</strong>
-          <span>£${product.price.toFixed(2)}</span>
+          ${product.price != null ? `<span>£${product.price.toFixed(2)}</span>` : ''}
         </div>
         ${product.url ? `<a href="${product.url}" class="button">Buy Now</a>` : ''}
       </div>`

@@ -3,7 +3,7 @@
  * Coordinates the full generation pipeline with SSE streaming
  */
 
-import { classifyQuery, type ClassificationResult } from './classifier';
+import { classifyQueryWithAI, type ClassificationResult } from './classifier';
 import { retrieveContext, type RetrievalContext } from './retriever';
 import { generateContentAtoms, type GenerationResult } from './generator';
 import { renderBlocks, type RenderedBlock } from './renderer';
@@ -103,7 +103,7 @@ export async function runPipeline(
       data: { step: 'classification', message: 'Analyzing your query...', preset },
     });
 
-    const classification = classifyQuery(query);
+    const classification = await classifyQueryWithAI(query, env as unknown as TypesEnv, preset);
 
     await stream.write({
       event: 'classification',

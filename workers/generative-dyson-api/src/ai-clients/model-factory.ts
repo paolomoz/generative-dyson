@@ -8,7 +8,14 @@
  * - validation: Fast models for content validation
  */
 
-import type { Env, ModelRole, ModelConfig, ModelPreset } from '../types';
+import type { ModelRole, ModelConfig, ModelPreset } from '../types';
+
+// Minimal env interface for ModelFactory (only what's actually used)
+export interface ModelFactoryEnv {
+  ANTHROPIC_API_KEY: string;
+  CEREBRAS_API_KEY?: string;
+  MODEL_PRESET?: string;
+}
 
 // ============================================
 // Model Presets
@@ -173,7 +180,7 @@ export class ModelFactory {
   async call(
     role: ModelRole,
     messages: Message[],
-    env: Env
+    env: ModelFactoryEnv
   ): Promise<ModelResponse> {
     const config = this.preset[role];
     const startTime = Date.now();
@@ -201,7 +208,7 @@ export class ModelFactory {
   private async callAnthropic(
     config: ModelConfig,
     messages: Message[],
-    env: Env
+    env: ModelFactoryEnv
   ): Promise<ModelResponse> {
     const systemMessage = messages.find((m) => m.role === 'system');
     const otherMessages = messages.filter((m) => m.role !== 'system');
@@ -252,7 +259,7 @@ export class ModelFactory {
   private async callCerebras(
     config: ModelConfig,
     messages: Message[],
-    env: Env
+    env: ModelFactoryEnv
   ): Promise<ModelResponse> {
     const apiKey = env.CEREBRAS_API_KEY;
 
@@ -327,7 +334,7 @@ export class ModelFactory {
  * @param env - Environment bindings
  * @param presetOverride - Optional preset override from query parameter (allows runtime switching)
  */
-export function createModelFactory(env: Env, presetOverride?: string): ModelFactory {
+export function createModelFactory(env: ModelFactoryEnv, presetOverride?: string): ModelFactory {
   const preset = presetOverride || env.MODEL_PRESET || 'production';
   return new ModelFactory(preset);
 }

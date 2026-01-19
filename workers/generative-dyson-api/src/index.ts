@@ -4,7 +4,7 @@
  */
 
 import { runPipeline, createStreamWriter } from './pipeline/orchestrator';
-import { classifyQuery } from './pipeline/classifier';
+import { classifyQueryWithAI } from './pipeline/classifier';
 import { getOrCreateSession } from './lib/session';
 import { trackSessionStart } from './lib/tracking';
 import { persistAndPublish, buildDAPageHtml, type DAEnv } from './lib/da-client';
@@ -174,7 +174,8 @@ async function handleClassify(request: Request, env: Env): Promise<Response> {
     });
   }
 
-  const classification = classifyQuery(query);
+  const preset = url.searchParams.get('preset') || env.MODEL_PRESET;
+  const classification = await classifyQueryWithAI(query, env, preset || undefined);
 
   return new Response(JSON.stringify(classification, null, 2), {
     headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },

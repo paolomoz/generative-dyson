@@ -164,10 +164,14 @@ function buildContextString(context: RetrievalContext): string {
   const parts: string[] = [];
 
   if (context.products.length > 0) {
-    parts.push('AVAILABLE PRODUCTS:');
+    parts.push('AVAILABLE PRODUCTS (use this data exactly):');
     for (const p of context.products) {
       const imageInfo = p.images?.[0]?.url ? ` | Image: ${p.images[0].url}` : '';
-      parts.push(`- ${p.name} (${p.sku}): £${p.price} - ${p.description?.slice(0, 100)}...${imageInfo}`);
+      const featuresInfo = p.features?.length ? ` | Features: ${p.features.slice(0, 4).join(', ')}` : '';
+      parts.push(`- SKU: ${p.sku} | Name: ${p.name} | Price: £${p.price}${featuresInfo}${imageInfo}`);
+      if (p.description) {
+        parts.push(`  Description: ${p.description.slice(0, 150)}...`);
+      }
     }
   }
 
@@ -258,10 +262,13 @@ Format your response as JSON with content atoms.`;
       prompt += `
 Generate a detailed comparison of the mentioned products. Include:
 1. A comparison heading
-2. Side-by-side specs table
-3. Feature comparison highlighting differences
-4. Clear recommendation based on use case
-5. Relevant FAQs
+2. Product detail cards showing products side-by-side (use product_detail_card atom type)
+3. LIMIT to maximum 3 products in the comparison
+4. Use ACCURATE product data from AVAILABLE PRODUCTS above - exact names, prices, SKUs, features
+5. If more than 3 products are relevant, show top 3 in product_detail_card, remaining in product_card
+
+CRITICAL: Product information must be accurate. Do NOT make up prices, features, or product names.
+Use only the data provided in AVAILABLE PRODUCTS section.
 
 Format your response as JSON with content atoms.`;
       break;
@@ -357,15 +364,18 @@ function parseContentAtoms(
   });
 
   // Add product cards if we have products
-  // Use product_detail_card for small result sets (≤3), product_card for larger sets
+  // For comparisons: show max 3 in product_detail_card, remaining in product_card
+  // For other types: use product_detail_card for ≤3, product_card for 4+
   if (context.products.length > 0) {
-    const productCount = Math.min(context.products.length, 4);
-    const useDetailCards = productCount <= 3;
+    const isComparison = classification.type === 'comparison';
+    const maxDetailCards = 3;
 
+    // Always show up to 3 products in detail cards
+    const detailProducts = context.products.slice(0, maxDetailCards);
     atoms.push({
-      type: useDetailCards ? 'product_detail_card' : 'product_card',
+      type: 'product_detail_card',
       content: {
-        products: context.products.slice(0, productCount).map(p => ({
+        products: detailProducts.map(p => ({
           sku: p.sku,
           name: p.name,
           price: p.price,
@@ -376,6 +386,24 @@ function parseContentAtoms(
         })),
       },
     });
+
+    // If more than 3 products and it's a comparison, show remaining in product_card
+    if (context.products.length > maxDetailCards) {
+      const remainingProducts = context.products.slice(maxDetailCards);
+      atoms.push({
+        type: 'product_card',
+        content: {
+          products: remainingProducts.map(p => ({
+            sku: p.sku,
+            name: p.name,
+            price: p.price,
+            image: p.images[0]?.url,
+            features: (p.features || []).slice(0, 4),
+            url: p.url,
+          })),
+        },
+      });
+    }
   }
 
   // Add FAQs if available

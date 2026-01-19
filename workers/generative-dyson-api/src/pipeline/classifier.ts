@@ -1,14 +1,16 @@
 /**
  * Query Classifier for Dyson
- * Classifies user queries to optimize RAG retrieval and content generation
+ * Classifies user queries using Cerebras AI for intelligent intent detection
  *
- * Adapted from pagepoof classifier for Dyson product categories:
+ * Product categories:
  * - Vacuums (cordless, robot, upright)
  * - Air Treatment (purifiers, heaters, fans, humidifiers)
  * - Hair Care (dryers, stylers, straighteners)
  * - Lighting (task lights)
  * - Accessories (filters, attachments, batteries)
  */
+
+import { ModelFactory, type Message, type ModelFactoryEnv } from '../ai-clients/model-factory';
 
 export type QueryType = 'product' | 'comparison' | 'support' | 'accessory' | 'guide' | 'commercial' | 'general';
 export type ProductCategory = 'vacuum' | 'air' | 'hair' | 'lighting' | 'accessory' | 'general';
@@ -279,8 +281,113 @@ const RAG_CONFIGS: Record<QueryType, RagFilters> = {
   },
 };
 
+// ============================================
+// AI Classification Prompt
+// ============================================
+
+const CLASSIFICATION_SYSTEM_PROMPT = `You are a Dyson product query classifier. Analyze user queries and classify them into the appropriate type and category.
+
+QUERY TYPES:
+- product: User wants to find, buy, or learn about specific products
+- comparison: User wants to compare products (vs, versus, difference, compare)
+- support: User has a problem, needs troubleshooting, or technical help
+- accessory: User wants attachments, replacement parts, or accessories
+- guide: User wants how-to information, tips, or usage guidance
+- commercial: User is asking about business/commercial solutions
+- general: Generic questions, greetings, or unclear intent
+
+PRODUCT CATEGORIES:
+- vacuum: Cordless vacuums, robot vacuums, uprights (V series, Gen5, Outsize, 360)
+- air: Purifiers, fans, heaters, humidifiers (Pure Cool, Hot+Cool, Big+Quiet)
+- hair: Hair dryers, stylers, straighteners (Supersonic, Airwrap, Corrale, Airstrait)
+- lighting: Task lights, desk lamps (Lightcycle, Solarcycle Morph)
+- accessory: Filters, batteries, attachments, stands, docks
+- general: Unknown or multiple categories
+
+SPECIAL FLAGS:
+- isAccessibilityQuery: User mentions arthritis, limited mobility, lightweight needs, elderly
+- isAllergyQuery: User mentions allergies, asthma, dust mites, HEPA, air quality concerns
+- isPetQuery: User mentions pets, pet hair, animal dander, fur
+
+BUDGET DETECTION:
+- Extract numeric budget if mentioned (e.g., "$500", "£300", "500 dollars")
+
+Respond ONLY with a JSON object in this exact format:
+{
+  "type": "product|comparison|support|accessory|guide|commercial|general",
+  "category": "vacuum|air|hair|lighting|accessory|general",
+  "confidence": 0.0-1.0,
+  "keywords": ["keyword1", "keyword2"],
+  "isAccessibilityQuery": true|false,
+  "isAllergyQuery": true|false,
+  "isPetQuery": true|false,
+  "budget": null|number
+}`;
+
 /**
- * Detect product category from query
+ * Classify query using Cerebras AI
+ */
+export async function classifyQueryWithAI(
+  query: string,
+  env: ModelFactoryEnv,
+  preset?: string
+): Promise<ClassificationResult> {
+  const modelFactory = new ModelFactory(preset || env.MODEL_PRESET || 'production');
+
+  const messages: Message[] = [
+    { role: 'system', content: CLASSIFICATION_SYSTEM_PROMPT },
+    { role: 'user', content: `Classify this query: "${query}"` },
+  ];
+
+  try {
+    const response = await modelFactory.call('classification', messages, env);
+    const text = response.content.trim();
+
+    // Parse JSON response
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]);
+
+      // Validate and map to ClassificationResult
+      const type = validateQueryType(parsed.type);
+      const category = validateCategory(parsed.category);
+
+      return {
+        type,
+        category,
+        confidence: Math.min(Math.max(parsed.confidence || 0.8, 0), 1),
+        keywords: Array.isArray(parsed.keywords) ? parsed.keywords.slice(0, 10) : extractKeywords(query),
+        needsProductImages: ['product', 'comparison', 'accessory', 'commercial'].includes(type),
+        ragFilters: RAG_CONFIGS[type],
+        isAccessibilityQuery: !!parsed.isAccessibilityQuery,
+        isAllergyQuery: !!parsed.isAllergyQuery,
+        isPetQuery: !!parsed.isPetQuery,
+        budget: typeof parsed.budget === 'number' ? parsed.budget : undefined,
+      };
+    }
+
+    // Fallback to regex if AI response parsing fails
+    console.warn('[Classifier] AI response parsing failed, using regex fallback');
+    return classifyQueryRegex(query);
+  } catch (error) {
+    console.error('[Classifier] AI classification error:', error);
+    // Fallback to regex classification
+    return classifyQueryRegex(query);
+  }
+}
+
+function validateQueryType(type: string): QueryType {
+  const validTypes: QueryType[] = ['product', 'comparison', 'support', 'accessory', 'guide', 'commercial', 'general'];
+  return validTypes.includes(type as QueryType) ? (type as QueryType) : 'general';
+}
+
+function validateCategory(category: string): ProductCategory {
+  const validCategories: ProductCategory[] = ['vacuum', 'air', 'hair', 'lighting', 'accessory', 'general'];
+  return validCategories.includes(category as ProductCategory) ? (category as ProductCategory) : 'general';
+}
+
+/**
+ * Detect product category from query (regex-based)
  */
 function detectCategory(query: string): ProductCategory {
   const normalizedQuery = query.toLowerCase();
@@ -337,9 +444,9 @@ function detectCategory(query: string): ProductCategory {
 }
 
 /**
- * Classify a user query to determine intent and optimize retrieval
+ * Classify a user query using regex patterns (fallback/sync version)
  */
-export function classifyQuery(query: string): ClassificationResult {
+export function classifyQueryRegex(query: string): ClassificationResult {
   const normalizedQuery = query.toLowerCase().trim();
   const scores: Record<QueryType, number> = {
     product: 0,

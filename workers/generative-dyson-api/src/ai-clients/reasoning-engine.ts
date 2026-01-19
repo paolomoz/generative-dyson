@@ -70,7 +70,7 @@ CRITICAL - Your reasoning will be shown directly to users. Write like you're tal
 | empathy-hero | Warm, acknowledging hero - for medical/emotional situations |
 | cleaning-guide | Surface-specific cleaning tips - for how-to queries |
 | video-showcase | Video tutorials or demos - for visual learners |
-| best-pick | Prominent "Best Pick" callout with visual emphasis - ALWAYS use before comparison-table |
+| best-pick | Prominent "Best Pick" callout with visual emphasis - use to highlight a single recommended product |
 
 ## Block Selection Guidelines
 
@@ -80,10 +80,14 @@ CRITICAL - Your reasoning will be shown directly to users. Write like you're tal
 4. For product results:
    - Use 'product-detail-cards' for small result sets (1-3 products) - shows rich cards with images, features, ratings
    - Use 'product-cards' for larger result sets (4+ products) - shows compact grid
-   - Always include product images in comparison-table headers
-5. Match blocks to user journey stage:
+5. For product comparisons (IMPORTANT):
+   - Use 'product-detail-cards' (NOT comparison-table) to show products side-by-side
+   - LIMIT to maximum 3 products in product-detail-cards for comparisons
+   - If more than 3 products are relevant, show top 3 in product-detail-cards, then remaining in product-cards below
+   - Product information MUST be accurate - use only data from the Available Products context
+6. Match blocks to user journey stage:
    - Exploring: hero, use-case-cards, feature-highlights, follow-up
-   - Comparing: hero, comparison-table, product-detail-cards, follow-up
+   - Comparing: hero, product-detail-cards (max 3), product-cards (if more products), follow-up
    - Deciding: product-hero, product-recommendation, follow-up
 
 ## SPECIAL HANDLING RULES (CRITICAL - Follow These First!)
@@ -152,10 +156,11 @@ Detection: Query contains:
 - "compare", "difference between", "which is better" with Dyson models
 
 WHEN COMPARISON IS DETECTED:
-- ALWAYS include best-pick block BEFORE comparison-table
-- ALWAYS include comparison-table block
-- The best-pick should highlight the recommended model based on user's use case
-- Block sequence: hero, best-pick, comparison-table, product-cards, follow-up
+- Use 'product-detail-cards' to show products side-by-side (NOT comparison-table)
+- LIMIT to maximum 3 products in product-detail-cards
+- If more than 3 products match, show top 3 in product-detail-cards, remaining in product-cards
+- Product data MUST be accurate - use exact names, prices, and features from Available Products
+- Block sequence: hero, product-detail-cards (max 3 products), product-cards (if 4+ products), follow-up
 
 ### 11. Hair Care Queries
 Keywords: "hair dryer", "supersonic", "airwrap", "curl", "straighten", "corrale", "airstrait", "styling", "frizz"
@@ -388,10 +393,12 @@ ${sessionContext?.profile ? JSON.stringify(sessionContext.profile, null, 2) : 'N
 
 ${detectComparisonQuery(query) ? `
 ## COMPARISON QUERY DETECTED (MANDATORY BLOCKS)
-This query is asking for a Dyson model comparison. You MUST include:
-1. best-pick block - Highlight the recommended model BEFORE the comparison
-2. comparison-table block - Side-by-side comparison of the models
-Block sequence: hero, best-pick, comparison-table, product-cards, follow-up
+This query is asking for a Dyson model comparison. You MUST:
+1. Use 'product-detail-cards' to show products side-by-side (NOT comparison-table)
+2. LIMIT to maximum 3 products in product-detail-cards
+3. If more than 3 products match, show remaining in 'product-cards' block below
+4. Use ACCURATE product data from the Available Products section above
+Block sequence: hero, product-detail-cards (max 3), product-cards (if 4+ products), follow-up
 
 Detected comparison elements: ${getComparisonDetails(query)}
 ` : ''}
@@ -596,15 +603,15 @@ function getFallbackReasoningResult(
 ): ReasoningResult {
   const blocksByIntent: Record<string, BlockType[]> = {
     discovery: ['hero', 'use-case-cards', 'product-cards', 'follow-up'],
-    comparison: ['hero', 'best-pick', 'comparison-table', 'product-detail-cards', 'follow-up'],
+    comparison: ['hero', 'product-detail-cards', 'follow-up'],
     'product-detail': ['product-hero', 'specs-table', 'follow-up'],
     'use-case': ['hero', 'feature-highlights', 'product-detail-cards', 'follow-up'],
-    specs: ['hero', 'specs-table', 'comparison-table', 'follow-up'],
+    specs: ['hero', 'specs-table', 'product-detail-cards', 'follow-up'],
     reviews: ['hero', 'testimonials', 'product-recommendation', 'follow-up'],
     price: ['hero', 'budget-breakdown', 'product-detail-cards', 'follow-up'],
     recommendation: ['product-recommendation', 'follow-up'],
     support: ['support-triage', 'faq', 'follow-up'],
-    commercial: ['hero', 'specs-table', 'comparison-table', 'follow-up'],
+    commercial: ['hero', 'specs-table', 'product-detail-cards', 'follow-up'],
     gift: ['hero', 'product-recommendation', 'product-detail-cards', 'follow-up'],
     medical: ['empathy-hero', 'accessibility-specs', 'product-recommendation', 'follow-up'],
     accessibility: ['empathy-hero', 'accessibility-specs', 'product-recommendation', 'follow-up'],
