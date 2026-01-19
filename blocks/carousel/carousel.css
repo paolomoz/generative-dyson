@@ -2,7 +2,7 @@
 
 .carousel {
   position: relative;
-  max-width: 1200px;
+  max-width: 1400px;
   margin: 0 auto;
   padding: 0 48px;
 }
@@ -35,6 +35,7 @@
   width: 100%;
   height: auto;
   display: block;
+  border-radius: 4px;
 }
 
 /* Navigation Buttons */
@@ -112,6 +113,81 @@
   outline-offset: 2px;
 }
 
+/* =============================================
+   Features variant - Dyson style with text + image
+   ============================================= */
+.carousel.features {
+  background-color: #f5f5f5;
+  padding: 60px 48px;
+  max-width: none;
+}
+
+.carousel.features .carousel-wrapper {
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.carousel.features .carousel-slide {
+  display: flex;
+  align-items: stretch;
+}
+
+.carousel.features .carousel-slide > div:first-child {
+  flex: 0 0 40%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 48px;
+  background: #f5f5f5;
+}
+
+.carousel.features .carousel-slide > div:last-child {
+  flex: 0 0 60%;
+  padding: 0;
+}
+
+.carousel.features .carousel-slide > div:last-child picture,
+.carousel.features .carousel-slide > div:last-child img {
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+}
+
+/* Title styling */
+.carousel.features .carousel-slide h2,
+.carousel.features .carousel-slide h3 {
+  font-size: 2rem;
+  font-weight: 400;
+  margin: 0 0 16px;
+  line-height: 1.2;
+  color: #000;
+}
+
+/* Subtitle/description styling */
+.carousel.features .carousel-slide p {
+  font-size: 1rem;
+  font-weight: 300;
+  line-height: 1.6;
+  color: #444;
+  margin: 0;
+}
+
+/* Navigation for features variant */
+.carousel.features .carousel-btn {
+  background: #fff;
+  border-color: #ddd;
+}
+
+.carousel.features .carousel-btn:hover:not(:disabled) {
+  background: #000;
+  border-color: #000;
+  color: #fff;
+}
+
+.carousel.features .carousel-dots {
+  margin-top: 32px;
+}
+
 /* Dark variant */
 .carousel.dark {
   background-color: var(--dark-color, #000);
@@ -137,6 +213,24 @@
 .carousel.dark .carousel-dot.active {
   background: #fff;
   border-color: #fff;
+}
+
+/* Dark features variant */
+.carousel.features.dark {
+  background-color: #1a1a1a;
+}
+
+.carousel.features.dark .carousel-slide > div:first-child {
+  background: #1a1a1a;
+}
+
+.carousel.features.dark .carousel-slide h2,
+.carousel.features.dark .carousel-slide h3 {
+  color: #fff;
+}
+
+.carousel.features.dark .carousel-slide p {
+  color: #aaa;
 }
 
 /* Products variant - multiple visible slides */
@@ -166,11 +260,62 @@
     min-width: 100%;
     padding: 0;
   }
+
+  /* Features mobile - stack vertically */
+  .carousel.features {
+    padding: 40px 24px;
+  }
+
+  .carousel.features .carousel-slide {
+    flex-direction: column-reverse;
+  }
+
+  .carousel.features .carousel-slide > div:first-child {
+    flex: none;
+    padding: 32px 24px;
+  }
+
+  .carousel.features .carousel-slide > div:last-child {
+    flex: none;
+  }
+
+  .carousel.features .carousel-slide h2,
+  .carousel.features .carousel-slide h3 {
+    font-size: 1.5rem;
+  }
+
+  .carousel.features .carousel-btn-prev {
+    left: 8px;
+  }
+
+  .carousel.features .carousel-btn-next {
+    right: 8px;
+  }
 }
 
 @media (width >= 768px) and (width < 1024px) {
   .carousel.products .carousel-slide {
     flex: 0 0 50%;
     min-width: 50%;
+  }
+
+  .carousel.features .carousel-slide > div:first-child {
+    flex: 0 0 45%;
+    padding: 32px;
+  }
+
+  .carousel.features .carousel-slide > div:last-child {
+    flex: 0 0 55%;
+  }
+}
+
+@media (width >= 1200px) {
+  .carousel.features .carousel-slide h2,
+  .carousel.features .carousel-slide h3 {
+    font-size: 2.25rem;
+  }
+
+  .carousel.features .carousel-slide p {
+    font-size: 1.125rem;
   }
 }
