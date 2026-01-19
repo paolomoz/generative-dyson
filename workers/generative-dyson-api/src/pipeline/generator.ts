@@ -181,7 +181,7 @@ function buildContextString(context: RetrievalContext): string {
   if (context.faqs.length > 0) {
     parts.push('\nRELEVANT FAQs:');
     for (const f of context.faqs) {
-      parts.push(`Q: ${f.question}\nA: ${f.answer.slice(0, 200)}...`);
+      parts.push(`Q: ${f.question}\nA: ${(f.answer || '').slice(0, 200)}...`);
     }
   }
 
@@ -370,7 +370,7 @@ function parseContentAtoms(
           name: p.name,
           price: p.price,
           image: p.images[0]?.url,
-          features: p.features.slice(0, 4),
+          features: (p.features || []).slice(0, 4),
           description: p.description,
           url: p.url,
         })),

@@ -292,7 +292,7 @@ export async function runPipeline(
       atomCount: generation.atoms.length,
       atoms: generation.atoms.map(a => ({
         type: a.type,
-        contentPreview: JSON.stringify(a.content).substring(0, 200) + '...',
+        contentPreview: JSON.stringify(a.content ?? {}).substring(0, 200) + '...',
       })),
       requestedAtoms: selectedAtoms,
     });

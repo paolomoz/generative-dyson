@@ -58,6 +58,7 @@ const AIR_PATTERNS = [
 
 // Hair care patterns
 const HAIR_PATTERNS = [
+  /\b(hair\s*care|hair\s*products?)/i,
   /\b(hair\s*dryer|blow\s*dry|supersonic)/i,
   /\b(airwrap|curl|wave|styling)/i,
   /\b(straighten|corrale|airstrait)/i,
@@ -121,12 +122,16 @@ const QUERY_PATTERNS: Record<QueryType, { strong: RegExp[]; patterns: RegExp[]; 
       /\b(arthritis|lightweight|pet\s*hair|allergy)/i,
       // Budget queries about products
       /\b(budget|afford).*(dyson|vacuum|purifier)/i,
+      // Product discovery queries
+      /\b(do\s+you\s+have|show\s+me|looking\s+for).*(product|vacuum|purifier|hair|dryer|air)/i,
+      /\b(hair\s*care|vacuum|purifier|air\s*treatment)\s*products?/i,
     ],
     patterns: [
       /\b(price|cost|warranty|features?|specs?)/i,
       /\b(buy|purchase|order|shop)/i,
       /\b(recommend|suggestion|best\s+for)/i,
       /\bwhat\s+(should|to)\s+(i\s+)?(buy|get|choose)/i,
+      /\b(do\s+you\s+have|show\s+me|looking\s+for)\b/i,
     ],
     weight: 1.0,
   },
@@ -152,7 +157,8 @@ const QUERY_PATTERNS: Record<QueryType, { strong: RegExp[]; patterns: RegExp[]; 
     ],
     patterns: [
       /\b(help|support|contact|service)/i,
-      /\b(clean|cleaning|maintenance|care|wash)/i,
+      /\b(clean|cleaning|maintenance|wash)/i,
+      /\b(take\s+care|caring\s+for|care\s+for)\b/i, // More specific "care" patterns for maintenance
       /\b(overheat|leak|noise|loud|smoke|smell)/i,
       /\b(manual|instructions|setup|register)/i,
       /\b(not\s+charging|won't\s+charge|battery)/i,
