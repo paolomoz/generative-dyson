@@ -511,6 +511,9 @@ export function toProductRecord(product) {
     short_description: product.description?.substring(0, 200),
     key_benefits: JSON.stringify(product.keyBenefits || []),
     faqs: JSON.stringify(product.faqs || []),
+    reviews: JSON.stringify(product.reviews || []),
+    aggregate_rating: product.aggregateRating || null,
+    total_reviews: product.totalReviews || 0,
     feature_tags: Array.isArray(product.featureTags) ? product.featureTags.join(',') : product.featureTags,
     use_cases: Array.isArray(product.useCases) ? product.useCases.join(',') : product.useCases,
     warranty_years: 2, // Default Dyson warranty
@@ -660,6 +663,41 @@ export function toRAGChunks(product) {
       chunkType: 'product-faq',
       metadata: baseMetadata,
     });
+  }
+
+  // Customer reviews chunk (great for sentiment and real-world feedback queries)
+  if (product.reviews && product.reviews.length > 0) {
+    // Include aggregate rating in the chunk
+    let reviewsHeader = `${product.name} - Customer Reviews`;
+    if (product.aggregateRating) {
+      reviewsHeader += ` (${product.aggregateRating}/5 average from ${product.totalReviews || product.reviews.length} reviews)`;
+    }
+
+    // Format individual reviews
+    const reviewText = product.reviews
+      .slice(0, 10) // Limit to first 10 reviews for chunk size
+      .map(review => {
+        let reviewStr = '';
+        if (review.rating) reviewStr += `${review.rating}/5 stars`;
+        if (review.headline) reviewStr += reviewStr ? ` - "${review.headline}"` : `"${review.headline}"`;
+        if (review.author) reviewStr += reviewStr ? ` by ${review.author}` : `By ${review.author}`;
+        if (review.body) reviewStr += `\n${review.body}`;
+        return reviewStr;
+      })
+      .filter(Boolean)
+      .join('\n\n');
+
+    if (reviewText) {
+      chunks.push({
+        content: `${reviewsHeader}:\n\n${reviewText}`,
+        chunkType: 'product-reviews',
+        metadata: {
+          ...baseMetadata,
+          aggregateRating: product.aggregateRating,
+          totalReviews: product.totalReviews,
+        },
+      });
+    }
   }
 
   // Use case recommendation chunk (for queries like "best vacuum for pets")

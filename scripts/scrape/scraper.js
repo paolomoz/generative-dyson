@@ -15,6 +15,7 @@ import { extractProduct, validateProduct, toProductRecord, toSpecsRecord } from 
 import { extractSupport, validateSupport, toSupportRecord } from './extractors/support-extractor.js';
 import { extractFaqs, validateFaqs, toFaqRecord } from './extractors/faq-extractor.js';
 import { extractGuide, validateGuide, toGuideRecord } from './extractors/guide-extractor.js';
+import { extractReviews, validateReviews, toReviewRecord } from './extractors/review-extractor.js';
 import fs from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
@@ -225,6 +226,10 @@ async function scrapeUrl(page, url, pageType, options = {}) {
         data = await extractProduct(page, url);
         validation = validateProduct(data);
         break;
+      case 'review':
+        data = await extractReviews(page, url);
+        validation = validateReviews(data);
+        break;
       case 'support':
         data = await extractSupport(page, url);
         validation = validateSupport(data);
@@ -318,6 +323,7 @@ async function saveScrapedData(results, outputDir) {
   // Group by page type
   const grouped = {
     products: [],
+    reviews: [],  // Temporary storage for review data
     support: [],
     faqs: [],
     guides: [],
@@ -334,6 +340,10 @@ async function saveScrapedData(results, outputDir) {
           images: result.data.images,
           raw: result.data,
         });
+        break;
+      case 'review':
+        // Store reviews temporarily for merging with products
+        grouped.reviews.push(toReviewRecord(result.data));
         break;
       case 'support':
         grouped.support.push({
@@ -357,6 +367,39 @@ async function saveScrapedData(results, outputDir) {
         });
         break;
     }
+  }
+
+  // Merge reviews into their parent products
+  if (grouped.reviews.length > 0) {
+    // Create a map of parent product URL to reviews
+    const reviewsByProductUrl = new Map();
+    for (const reviewData of grouped.reviews) {
+      const parentUrl = reviewData.parent_product_url;
+      if (!reviewsByProductUrl.has(parentUrl)) {
+        reviewsByProductUrl.set(parentUrl, reviewData);
+      }
+    }
+
+    // Merge reviews into products
+    for (const product of grouped.products) {
+      const productUrl = product.source_url;
+      const reviewData = reviewsByProductUrl.get(productUrl);
+      if (reviewData) {
+        product.aggregate_rating = reviewData.aggregate_rating;
+        product.total_reviews = reviewData.total_reviews;
+        product.reviews = JSON.stringify(reviewData.reviews);
+        // Also update the raw data
+        if (product.raw) {
+          product.raw.aggregateRating = reviewData.aggregate_rating;
+          product.raw.totalReviews = reviewData.total_reviews;
+          product.raw.reviews = reviewData.reviews;
+        }
+        console.log(`  Merged ${reviewData.reviews.length} reviews into ${product.name}`);
+      }
+    }
+
+    // Remove reviews from grouped since they're now merged
+    delete grouped.reviews;
   }
 
   // Save each type to JSON

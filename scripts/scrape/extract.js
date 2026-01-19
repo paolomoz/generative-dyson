@@ -493,6 +493,67 @@ function extractProduct($, url) {
 }
 
 /**
+ * Extract reviews from a review page using Cheerio
+ * Reviews are in JSON-LD format (Bazaarvoice)
+ * @param {cheerio.CheerioAPI} $ - Cheerio instance
+ * @param {string} url - Source URL (should end in /reviews)
+ * @returns {Object} - Extracted review data
+ */
+function extractReviews($, url) {
+  // Extract parent product URL (remove /reviews suffix)
+  const parentProductUrl = url.replace(/\/reviews\/?$/, '');
+
+  // Extract aggregate rating from JSON-LD
+  let aggregateRating = null;
+  const aggregateScript = $('#bv-jsonld-aggregate-rating-data').html();
+  if (aggregateScript) {
+    try {
+      const data = JSON.parse(aggregateScript);
+      if (data.aggregateRating) {
+        aggregateRating = {
+          ratingValue: parseFloat(data.aggregateRating.ratingValue),
+          reviewCount: parseInt(data.aggregateRating.reviewCount, 10),
+          bestRating: data.aggregateRating.bestRating || 5,
+        };
+      }
+    } catch (e) {
+      // Ignore parse errors
+    }
+  }
+
+  // Extract individual reviews from JSON-LD
+  const reviews = [];
+  const reviewsScript = $('#bv-jsonld-reviews-data').html();
+  if (reviewsScript) {
+    try {
+      const data = JSON.parse(reviewsScript);
+      if (data.review && Array.isArray(data.review)) {
+        for (const review of data.review) {
+          reviews.push({
+            author: review.author?.name || 'Anonymous',
+            rating: review.reviewRating?.ratingValue || null,
+            headline: review.headline || null,
+            body: review.reviewBody || '',
+            dateCreated: review.dateCreated || null,
+            datePublished: review.datePublished || null,
+          });
+        }
+      }
+    } catch (e) {
+      // Ignore parse errors
+    }
+  }
+
+  return {
+    parentProductUrl,
+    aggregateRating,
+    reviews,
+    sourceUrl: url,
+    extractedAt: new Date().toISOString(),
+  };
+}
+
+/**
  * Extract support article data using Cheerio
  * @param {cheerio.CheerioAPI} $ - Cheerio instance
  * @param {string} url - Source URL
@@ -877,6 +938,41 @@ function toRAGChunks(product) {
     }
   }
 
+  // Customer reviews chunk (great for sentiment and real-world feedback queries)
+  if (product.reviews && product.reviews.length > 0) {
+    // Include aggregate rating in the chunk
+    let reviewsHeader = `${product.name} - Customer Reviews`;
+    if (product.aggregateRating) {
+      reviewsHeader += ` (${product.aggregateRating}/5 average from ${product.totalReviews || product.reviews.length} reviews)`;
+    }
+
+    // Format individual reviews
+    const reviewText = product.reviews
+      .slice(0, 10) // Limit to first 10 reviews for chunk size
+      .map(review => {
+        let reviewStr = '';
+        if (review.rating) reviewStr += `${review.rating}/5 stars`;
+        if (review.headline) reviewStr += reviewStr ? ` - "${review.headline}"` : `"${review.headline}"`;
+        if (review.author) reviewStr += reviewStr ? ` by ${review.author}` : `By ${review.author}`;
+        if (review.body) reviewStr += `\n${review.body}`;
+        return reviewStr;
+      })
+      .filter(Boolean)
+      .join('\n\n');
+
+    if (reviewText) {
+      chunks.push({
+        content: sanitizeChunkText(`${reviewsHeader}:\n\n${reviewText}`),
+        chunkType: 'product-reviews',
+        metadata: {
+          ...baseMetadata,
+          aggregateRating: product.aggregateRating,
+          totalReviews: product.totalReviews,
+        },
+      });
+    }
+  }
+
   return chunks;
 }
 
@@ -985,6 +1081,7 @@ async function main() {
 
   const results = {
     products: [],
+    reviews: [],  // Temporary storage for merging into products
     listings: [],
     support: [],
     errors: [],
@@ -1007,7 +1104,8 @@ async function main() {
       const metaContent = await fs.readFile(metaPath, 'utf-8');
       const meta = JSON.parse(metaContent);
       url = meta.url;
-      pageType = meta.pageType || classifyUrl(url);
+      // Always re-classify URLs to pick up config changes (e.g., review pages)
+      pageType = classifyUrl(url);
     } catch {
       console.log(`  [SKIP] No metadata for ${htmlFile}`);
       continue;
@@ -1019,7 +1117,7 @@ async function main() {
     }
 
     // Skip non-extractable types
-    if (!pageType || !['product', 'listing', 'support'].includes(pageType)) {
+    if (!pageType || !['product', 'review', 'listing', 'support'].includes(pageType)) {
       continue;
     }
 
@@ -1054,6 +1152,14 @@ async function main() {
           console.log(`    Errors: ${validation.errors.join(', ')}`);
           results.errors.push({ url, pageType, errors: validation.errors });
         }
+      } else if (pageType === 'review') {
+        const reviewData = extractReviews($, url);
+        if (reviewData.reviews.length > 0 || reviewData.aggregateRating) {
+          results.reviews.push(reviewData);
+          console.log(`    Found ${reviewData.reviews.length} reviews, rating: ${reviewData.aggregateRating?.ratingValue || 'N/A'}/5`);
+        } else {
+          console.log(`    No reviews found`);
+        }
       } else if (pageType === 'listing') {
         const listing = extractListing($, url);
         results.listings.push(listing);
@@ -1071,6 +1177,39 @@ async function main() {
       console.log(`    Error: ${error.message}`);
       results.errors.push({ url, pageType, errors: [error.message] });
     }
+  }
+
+  // Merge reviews into their parent products
+  if (results.reviews.length > 0) {
+    console.log('\n' + '='.repeat(60));
+    console.log('Merging reviews into products...');
+
+    // Create a map of parent product URL to reviews
+    const reviewsByProductUrl = new Map();
+    for (const reviewData of results.reviews) {
+      reviewsByProductUrl.set(reviewData.parentProductUrl, reviewData);
+    }
+
+    // Merge reviews into products
+    let mergedCount = 0;
+    for (const product of results.products) {
+      const productUrl = product.source_url;
+      const reviewData = reviewsByProductUrl.get(productUrl);
+      if (reviewData) {
+        product.aggregate_rating = reviewData.aggregateRating?.ratingValue || null;
+        product.total_reviews = reviewData.aggregateRating?.reviewCount || reviewData.reviews.length;
+        product.reviews = JSON.stringify(reviewData.reviews);
+        // Also update the raw data for RAG chunk generation
+        if (product.raw) {
+          product.raw.aggregateRating = reviewData.aggregateRating?.ratingValue;
+          product.raw.totalReviews = reviewData.aggregateRating?.reviewCount;
+          product.raw.reviews = reviewData.reviews;
+        }
+        mergedCount++;
+        console.log(`  Merged ${reviewData.reviews.length} reviews into ${product.name}`);
+      }
+    }
+    console.log(`Merged reviews into ${mergedCount} products`);
   }
 
   // Save results

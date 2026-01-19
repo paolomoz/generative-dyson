@@ -57,6 +57,16 @@ export const config = {
         /\?.*$/,  // Query strings (filters, pagination)
       ],
     },
+    // Review pages (product reviews - will be merged into parent product)
+    review: {
+      patterns: [
+        /\/vacuum-cleaners\/.+\/reviews\/?$/,
+        /\/air-treatment\/.+\/reviews\/?$/,
+        /\/hair-care\/.+\/reviews\/?$/,
+        /\/lighting\/.+\/reviews\/?$/,
+        /\/floorcare\/.+\/reviews\/?$/,
+      ],
+    },
     // Product detail pages (individual products)
     product: {
       patterns: [
@@ -66,7 +76,7 @@ export const config = {
         /\/lighting\/.+\/.+/,
         /\/floorcare\/.+\/.+/,
       ],
-      // Exclude listing pages
+      // Exclude listing pages and review pages
       excludePatterns: [
         /\/vacuum-cleaners\/cordless\/?$/,
         /\/vacuum-cleaners\/upright\/?$/,
@@ -85,6 +95,7 @@ export const config = {
         /\/air-treatment\/?$/,
         /\/lighting\/?$/,
         /\/floorcare\/?$/,
+        /\/reviews\/?$/,  // Exclude review pages (handled separately)
         /\?.*$/,  // Query strings (filters, pagination)
       ],
     },
