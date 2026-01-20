@@ -5,6 +5,7 @@
 
 import { runPipeline, createStreamWriter } from './pipeline/orchestrator';
 import { classifyQueryWithAI } from './pipeline/classifier';
+import { retrieveContext } from './pipeline/retriever';
 import { getOrCreateSession, addRefinementToHistory } from './lib/session';
 import { trackSessionStart } from './lib/tracking';
 import { persistAndPublish, buildDAPageHtml, type DAEnv } from './lib/da-client';
@@ -52,6 +53,11 @@ export default {
       if (path === '/api/classify' && request.method === 'GET') {
         // Quick classification endpoint for testing
         return handleClassify(request, env);
+      }
+
+      if (path === '/api/retrieval' && request.method === 'GET') {
+        // Test endpoint for classification + retrieval only
+        return handleRetrieval(request, env);
       }
 
       if (path === '/api/persist' && request.method === 'POST') {
@@ -200,6 +206,87 @@ async function handleClassify(request: Request, env: Env): Promise<Response> {
   return new Response(JSON.stringify(classification, null, 2), {
     headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
   });
+}
+
+/**
+ * Test endpoint for classification + retrieval only (no reasoning/generation)
+ * Returns classification results and all retrieved data from D1/Vectorize
+ */
+async function handleRetrieval(request: Request, env: Env): Promise<Response> {
+  const corsHeaders = {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+  };
+
+  const url = new URL(request.url);
+  const query = url.searchParams.get('query') || '';
+
+  if (!query) {
+    return new Response(JSON.stringify({ error: 'Query parameter required' }), {
+      status: 400,
+      headers: corsHeaders,
+    });
+  }
+
+  const preset = url.searchParams.get('preset') || env.MODEL_PRESET;
+
+  try {
+    const startTime = Date.now();
+
+    // Step 1: Classification
+    const classificationStart = Date.now();
+    const classification = await classifyQueryWithAI(query, env, preset || undefined);
+    const classificationDuration = Date.now() - classificationStart;
+
+    // Step 2: Retrieval (D1 + Vectorize queries run in parallel)
+    const retrievalStart = Date.now();
+    const context = await retrieveContext(query, classification, env);
+    const retrievalDuration = Date.now() - retrievalStart;
+
+    const totalDuration = Date.now() - startTime;
+
+    // Return combined results
+    return new Response(JSON.stringify({
+      query,
+      classification: {
+        type: classification.type,
+        category: classification.category,
+        confidence: classification.confidence,
+        keywords: classification.keywords,
+        budget: classification.budget,
+        isPetQuery: classification.isPetQuery,
+        isAllergyQuery: classification.isAllergyQuery,
+        isAccessibilityQuery: classification.isAccessibilityQuery,
+        ragFilters: classification.ragFilters,
+        modelInfo: classification.modelInfo,
+      },
+      retrieval: {
+        products: context.products,
+        guides: context.guides,
+        faqs: context.faqs,
+        videos: context.videos,
+        accessories: context.accessories,
+      },
+      counts: {
+        products: context.products.length,
+        guides: context.guides.length,
+        faqs: context.faqs.length,
+        videos: context.videos.length,
+        accessories: context.accessories.length,
+      },
+      timings: {
+        classification: classificationDuration,
+        retrieval: retrievalDuration,
+        total: totalDuration,
+      },
+    }, null, 2), { headers: corsHeaders });
+  } catch (error) {
+    console.error('Retrieval endpoint error:', error);
+    return new Response(JSON.stringify({
+      error: 'Retrieval failed',
+      message: String(error),
+    }), { status: 500, headers: corsHeaders });
+  }
 }
 
 async function handlePersist(request: Request, env: Env): Promise<Response> {
@@ -482,6 +569,7 @@ async function handleIndex(request: Request, env: Env): Promise<Response> {
         type: 'product',
         text,
         metadata: {
+          type: 'product',
           sku: p.sku,
           name: p.name,
           category: p.category || '',
@@ -510,6 +598,7 @@ async function handleIndex(request: Request, env: Env): Promise<Response> {
         type: 'guide',
         text,
         metadata: {
+          type: 'guide',
           id: String(g.id),
           title: g.title,
           surface_type: g.surface_type || '',
@@ -537,6 +626,7 @@ async function handleIndex(request: Request, env: Env): Promise<Response> {
         type: 'faq',
         text,
         metadata: {
+          type: 'faq',
           id: String(f.id),
           question: f.question,
           category: f.category || '',
@@ -566,6 +656,7 @@ async function handleIndex(request: Request, env: Env): Promise<Response> {
         type: 'support',
         text,
         metadata: {
+          type: 'support',
           id: String(s.id),
           title: s.title || '',
           category: s.category || '',
@@ -600,6 +691,7 @@ async function handleIndex(request: Request, env: Env): Promise<Response> {
         type: 'tech' as const, // Use 'tech' for rag chunks
         text,
         metadata: {
+          type: 'tech',
           chunkId: c.id,
           chunkType: c.chunk_type || '',
           sourceType: c.source_type || '',

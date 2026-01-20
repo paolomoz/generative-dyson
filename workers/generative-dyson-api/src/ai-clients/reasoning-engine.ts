@@ -17,6 +17,7 @@
 import type {
   Env,
   IntentClassification,
+  IntentType,
   SessionContext,
   ReasoningResult,
   ReasoningTrace,
@@ -220,6 +221,53 @@ suggestedFollowUps MUST:
 5. NEVER include purchase-intent language:
    - NO: "Buy now", "Add to cart", "Shop now", "Purchase"
    - YES: "View details", "Learn more", "Explore options", "See full specs"`;
+
+// ============================================
+// Fast Path Detection
+// ============================================
+
+/**
+ * Simple intent types that can use deterministic block selection
+ * without requiring LLM reasoning
+ */
+const FAST_PATH_INTENTS: IntentType[] = [
+  'discovery',
+  'comparison',
+  'support',
+  'product-detail',
+  'use-case',
+  'specs',
+  'reviews',
+  'price',
+  'gift',
+  'commercial',
+];
+
+/**
+ * Determine if a query can use the fast path (deterministic block selection)
+ * instead of full LLM reasoning
+ */
+function canUseFastPath(
+  intent: IntentClassification,
+  sessionContext?: SessionContext
+): boolean {
+  // Must have high confidence from classifier
+  if (intent.confidence < 0.85) {
+    return false;
+  }
+
+  // Skip if multi-turn conversation (needs context awareness)
+  if (sessionContext?.previousQueries && sessionContext.previousQueries.length > 0) {
+    return false;
+  }
+
+  // Only use fast path for well-defined simple intents
+  if (!FAST_PATH_INTENTS.includes(intent.intentType)) {
+    return false;
+  }
+
+  return true;
+}
 
 // ============================================
 // Comparison Detection Helpers
@@ -544,6 +592,7 @@ function ensureRequiredBlocks(blocks: BlockSelection[]): BlockSelection[] {
 
 /**
  * Main reasoning function - analyzes intent and selects blocks
+ * Uses two-tier approach: fast path for simple queries, LLM for complex ones
  */
 export async function analyzeAndSelectBlocks(
   query: string,
@@ -553,11 +602,31 @@ export async function analyzeAndSelectBlocks(
   sessionContext?: SessionContext,
   preset?: string
 ): Promise<ReasoningResult & { modelInfo?: { provider: string; model: string } }> {
+  // ============================================
+  // Tier 1: Try Fast Path for Simple Queries
+  // ============================================
+  if (canUseFastPath(intent, sessionContext)) {
+    console.log(`[ReasoningEngine] Using FAST PATH for intent: ${intent.intentType} (confidence: ${intent.confidence})`);
+    const result = getFallbackReasoningResult(intent);
+    result.selectedBlocks = ensureRequiredBlocks(result.selectedBlocks);
+    return {
+      ...result,
+      modelInfo: {
+        provider: 'rules',
+        model: 'fast-path',
+      },
+    };
+  }
+
+  // ============================================
+  // Tier 2: LLM Reasoning for Complex Queries
+  // ============================================
   const effectivePreset = preset || env.MODEL_PRESET || 'production';
   const modelFactory = new ModelFactory(effectivePreset);
   const reasoningConfig = modelFactory.getConfig('reasoning');
 
-  console.log(`[ReasoningEngine] Using preset: ${effectivePreset}, model: ${reasoningConfig.provider}/${reasoningConfig.model}`);
+  console.log(`[ReasoningEngine] Using LLM PATH - preset: ${effectivePreset}, model: ${reasoningConfig.provider}/${reasoningConfig.model}`);
+  console.log(`[ReasoningEngine] Reason: ${!canUseFastPath(intent, sessionContext) ? (intent.confidence < 0.85 ? 'low confidence' : sessionContext?.previousQueries?.length ? 'multi-turn conversation' : 'complex intent type') : 'unknown'}`);
 
   // Debug: Log session context
   const lastQuery = sessionContext?.previousQueries?.slice(-1)[0];
@@ -600,57 +669,214 @@ export async function analyzeAndSelectBlocks(
 }
 
 /**
- * Get fallback reasoning result when the model fails
+ * Intent-specific configuration for fast path reasoning
+ * Contains blocks, reasoning text, and follow-up suggestions
+ */
+interface FastPathConfig {
+  blocks: BlockType[];
+  intentAnalysis: string;
+  userNeedsAssessment: string;
+  finalDecision: string;
+  suggestedFollowUps: string[];
+  nextBestAction: string;
+}
+
+/**
+ * Fast path configurations by intent type
+ * These provide instant, deterministic block selection with user-friendly reasoning
+ */
+const FAST_PATH_CONFIGS: Record<string, FastPathConfig> = {
+  discovery: {
+    blocks: ['hero', 'use-case-cards', 'product-cards', 'follow-up'],
+    intentAnalysis: "You're exploring what Dyson has to offer. Let me show you the possibilities!",
+    userNeedsAssessment: "At this stage, you want to understand your options without being overwhelmed.",
+    finalDecision: "I'll give you an overview of Dyson's range so you can find what fits your needs.",
+    suggestedFollowUps: [
+      'Which Dyson vacuum is best for pet hair?',
+      'Compare cordless vacuum models',
+      'Show me air purifiers',
+    ],
+    nextBestAction: 'explore_use_cases',
+  },
+  comparison: {
+    blocks: ['hero', 'product-detail-cards', 'comparison-table', 'follow-up'],
+    intentAnalysis: "You want to compare different models side by side. Smart approach!",
+    userNeedsAssessment: "Understanding the differences between models will help you make a confident choice.",
+    finalDecision: "I'll show you a detailed comparison so you can see exactly how these models stack up.",
+    suggestedFollowUps: [
+      'Which one is better for hardwood floors?',
+      'Tell me more about the top pick',
+      'What accessories do I need?',
+    ],
+    nextBestAction: 'compare_features',
+  },
+  'product-detail': {
+    blocks: ['product-hero', 'specs-table', 'follow-up'],
+    intentAnalysis: "You're interested in learning more about a specific product.",
+    userNeedsAssessment: "You want the full details to understand if this is the right choice for you.",
+    finalDecision: "Here's everything you need to know about this model.",
+    suggestedFollowUps: [
+      'Compare with similar models',
+      'What accessories are available?',
+      'Show me customer reviews',
+    ],
+    nextBestAction: 'view_full_specs',
+  },
+  'use-case': {
+    blocks: ['hero', 'feature-highlights', 'product-detail-cards', 'follow-up'],
+    intentAnalysis: "You have a specific use case in mind. Let's find the perfect match!",
+    userNeedsAssessment: "The right Dyson depends on how you'll use it, and I want to make sure you get exactly what you need.",
+    finalDecision: "I'll highlight the features that matter most for your situation and show you the best options.",
+    suggestedFollowUps: [
+      'Compare these options',
+      'Which one has the best battery life?',
+      'Tell me about the attachments',
+    ],
+    nextBestAction: 'match_to_use_case',
+  },
+  specs: {
+    blocks: ['hero', 'specs-table', 'product-detail-cards', 'follow-up'],
+    intentAnalysis: "You want to dive into the technical details. I appreciate the thoroughness!",
+    userNeedsAssessment: "Specifications matter to you, and they should—they tell the full story of what a product can do.",
+    finalDecision: "Here are the detailed specs so you can evaluate the numbers yourself.",
+    suggestedFollowUps: [
+      'How does this compare to competitors?',
+      'What does the suction power mean in practice?',
+      'Is the runtime enough for my home?',
+    ],
+    nextBestAction: 'review_specifications',
+  },
+  reviews: {
+    blocks: ['hero', 'testimonials', 'product-recommendation', 'follow-up'],
+    intentAnalysis: "You want to hear from real customers. Social proof matters!",
+    userNeedsAssessment: "Knowing what others think can help validate your decision.",
+    finalDecision: "Let me share what customers are saying and highlight the most popular choice.",
+    suggestedFollowUps: [
+      'Show me the full specs',
+      'Are there any common complaints?',
+      'Compare the top-rated models',
+    ],
+    nextBestAction: 'read_reviews',
+  },
+  price: {
+    blocks: ['hero', 'budget-breakdown', 'product-detail-cards', 'follow-up'],
+    intentAnalysis: "You're thinking about value for money. That's a smart approach!",
+    userNeedsAssessment: "Getting the best value means finding the right balance of features and price for your needs.",
+    finalDecision: "I'll break down the pricing and help you understand what you get at each price point.",
+    suggestedFollowUps: [
+      'Is the more expensive one worth it?',
+      'Show me the best budget option',
+      'What features do I lose with cheaper models?',
+    ],
+    nextBestAction: 'evaluate_value',
+  },
+  recommendation: {
+    blocks: ['product-recommendation', 'follow-up'],
+    intentAnalysis: "You're looking for a clear recommendation. I've got you covered!",
+    userNeedsAssessment: "Sometimes you just want an expert to point you in the right direction.",
+    finalDecision: "Based on what I know, here's my top pick for you.",
+    suggestedFollowUps: [
+      'Why is this the best choice?',
+      'Show me alternatives',
+      'What accessories should I get?',
+    ],
+    nextBestAction: 'make_recommendation',
+  },
+  support: {
+    blocks: ['support-triage', 'faq', 'follow-up'],
+    intentAnalysis: "It sounds like you need some help with your Dyson. I'm here for you!",
+    userNeedsAssessment: "Let's get your issue sorted out as quickly as possible.",
+    finalDecision: "I'll help you troubleshoot and find a solution.",
+    suggestedFollowUps: [
+      'How do I contact Dyson support?',
+      'Is this covered by warranty?',
+      'Show me troubleshooting guides',
+    ],
+    nextBestAction: 'resolve_issue',
+  },
+  commercial: {
+    blocks: ['hero', 'specs-table', 'product-detail-cards', 'follow-up'],
+    intentAnalysis: "You're looking at Dyson for business or commercial use.",
+    userNeedsAssessment: "Commercial needs are different—durability, warranty, and volume matter more.",
+    finalDecision: "Let me show you options that work well for professional environments.",
+    suggestedFollowUps: [
+      'What warranty options are available?',
+      'Do you offer bulk pricing?',
+      'Which model is most durable?',
+    ],
+    nextBestAction: 'explore_commercial_options',
+  },
+  gift: {
+    blocks: ['hero', 'product-recommendation', 'product-detail-cards', 'follow-up'],
+    intentAnalysis: "You're looking for the perfect gift. How thoughtful!",
+    userNeedsAssessment: "A great gift balances what the recipient will love with ease of use.",
+    finalDecision: "I'll suggest crowd-pleasers that make impressive, practical gifts.",
+    suggestedFollowUps: [
+      "What's the most popular choice?",
+      'Show me premium options',
+      'Which is easiest to use?',
+    ],
+    nextBestAction: 'find_perfect_gift',
+  },
+  medical: {
+    blocks: ['empathy-hero', 'accessibility-specs', 'product-recommendation', 'follow-up'],
+    intentAnalysis: "I understand you have specific health considerations in mind.",
+    userNeedsAssessment: "Your comfort and wellbeing are what matters most here.",
+    finalDecision: "Let me show you options designed with ergonomics and ease of use in mind.",
+    suggestedFollowUps: [
+      'Which is the lightest model?',
+      'Tell me about the grip design',
+      'What makes this easier to use?',
+    ],
+    nextBestAction: 'address_health_needs',
+  },
+  accessibility: {
+    blocks: ['empathy-hero', 'accessibility-specs', 'product-recommendation', 'follow-up'],
+    intentAnalysis: "I want to help you find something that works for your specific needs.",
+    userNeedsAssessment: "Accessibility features can make a real difference in daily use.",
+    finalDecision: "Here are options with the best ergonomics and ease of use.",
+    suggestedFollowUps: [
+      'How heavy is this model?',
+      'Can I use it one-handed?',
+      "What's the easiest to maneuver?",
+    ],
+    nextBestAction: 'find_accessible_option',
+  },
+};
+
+/**
+ * Get fast path reasoning result for deterministic block selection
+ * Used when intent confidence is high and query is straightforward
  */
 function getFallbackReasoningResult(
   intent: IntentClassification
 ): ReasoningResult {
-  const blocksByIntent: Record<string, BlockType[]> = {
-    discovery: ['hero', 'use-case-cards', 'product-cards', 'follow-up'],
-    comparison: ['hero', 'product-detail-cards', 'comparison-table', 'follow-up'],
-    'product-detail': ['product-hero', 'specs-table', 'follow-up'],
-    'use-case': ['hero', 'feature-highlights', 'product-detail-cards', 'follow-up'],
-    specs: ['hero', 'specs-table', 'product-detail-cards', 'follow-up'],
-    reviews: ['hero', 'testimonials', 'product-recommendation', 'follow-up'],
-    price: ['hero', 'budget-breakdown', 'product-detail-cards', 'follow-up'],
-    recommendation: ['product-recommendation', 'follow-up'],
-    support: ['support-triage', 'faq', 'follow-up'],
-    commercial: ['hero', 'specs-table', 'product-detail-cards', 'follow-up'],
-    gift: ['hero', 'product-recommendation', 'product-detail-cards', 'follow-up'],
-    medical: ['empathy-hero', 'accessibility-specs', 'product-recommendation', 'follow-up'],
-    accessibility: ['empathy-hero', 'accessibility-specs', 'product-recommendation', 'follow-up'],
-  };
-
-  const blocks = blocksByIntent[intent.intentType] || blocksByIntent.discovery;
+  const config = FAST_PATH_CONFIGS[intent.intentType] || FAST_PATH_CONFIGS.discovery;
 
   return {
-    selectedBlocks: blocks.map((type, index) => ({
+    selectedBlocks: config.blocks.map((type, index) => ({
       type,
       priority: index + 1,
-      rationale: `Default block for ${intent.intentType} intent`,
-      contentGuidance: `Generate appropriate ${type} content`,
+      rationale: `Selected for ${intent.intentType} intent`,
+      contentGuidance: `Generate ${type} content focused on user's ${intent.intentType} needs`,
     })),
     reasoning: {
-      intentAnalysis: `User intent classified as ${intent.intentType}`,
-      userNeedsAssessment: 'Using default assessment based on intent classification',
-      blockSelectionRationale: blocks.map((type) => ({
+      intentAnalysis: config.intentAnalysis,
+      userNeedsAssessment: config.userNeedsAssessment,
+      blockSelectionRationale: config.blocks.map((type) => ({
         blockType: type,
-        reason: 'Default selection for intent type',
-        contentFocus: 'Standard content approach',
+        reason: `Best block for ${intent.intentType}`,
+        contentFocus: 'User-centric content',
       })),
-      alternativesConsidered: ['Fallback mode - no alternatives analyzed'],
-      finalDecision: 'Using fallback layout due to reasoning engine error',
+      alternativesConsidered: [],
+      finalDecision: config.finalDecision,
     },
     userJourney: {
       currentStage: intent.journeyStage,
-      nextBestAction: 'continue_exploration',
-      suggestedFollowUps: [
-        'Tell me more about Dyson vacuums',
-        'What makes Dyson different?',
-        'Compare top models',
-      ],
+      nextBestAction: config.nextBestAction,
+      suggestedFollowUps: config.suggestedFollowUps,
     },
-    confidence: 0.6,
+    confidence: 0.9, // High confidence for fast path
   };
 }
 
