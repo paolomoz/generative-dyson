@@ -1,0 +1,452 @@
+/**
+ * Refinement Bar CSS for Dyson
+ * Styles for the conversational refinement interface
+ */
+
+/* ============================================
+   Refinement Bar Container
+   ============================================ */
+
+.refine-bar {
+  position: sticky;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--background-color);
+  border-top: 1px solid var(--color-gray-lighter);
+  padding: var(--spacing-md) var(--spacing-lg);
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.1);
+  z-index: 100;
+  transform: translateY(100%);
+  animation: slideUp 0.3s ease-out forwards;
+}
+
+@keyframes slideUp {
+  to {
+    transform: translateY(0);
+  }
+}
+
+.refine-bar.hidden {
+  transform: translateY(100%);
+  animation: slideDown 0.3s ease-out forwards;
+}
+
+@keyframes slideDown {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+/* ============================================
+   Refinement Form
+   ============================================ */
+
+.refine-form {
+  display: flex;
+  gap: var(--spacing-md);
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.refine-form input[type="text"] {
+  flex: 1;
+  padding: var(--spacing-md) var(--spacing-lg);
+  border: 1px solid var(--color-gray-light);
+  border-radius: var(--border-radius-md);
+  font-size: var(--body-font-size-m);
+  font-family: var(--body-font-family);
+  background: var(--background-color);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.refine-form input[type="text"]:focus {
+  outline: none;
+  border-color: var(--color-green-cta);
+  box-shadow: 0 0 0 3px rgba(121, 185, 40, 0.2);
+}
+
+.refine-form input[type="text"]::placeholder {
+  color: var(--color-gray-light);
+}
+
+.refine-form button[type="submit"] {
+  padding: var(--spacing-md) var(--spacing-xl);
+  background: var(--cta-primary-bg);
+  color: var(--cta-primary-text);
+  border: none;
+  border-radius: var(--border-radius-md);
+  font-size: var(--body-font-size-m);
+  font-weight: var(--font-weight-medium);
+  font-family: var(--body-font-family);
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+.refine-form button[type="submit"]:hover {
+  background: var(--cta-primary-bg-hover);
+}
+
+.refine-form button[type="submit"]:active {
+  transform: scale(0.98);
+}
+
+.refine-form button[type="submit"]:disabled {
+  background: var(--color-gray-light);
+  cursor: not-allowed;
+}
+
+/* ============================================
+   Quick Suggestions
+   ============================================ */
+
+.refine-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-md);
+  max-width: 800px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.refine-suggestions button {
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-gray-lighter);
+  border: 1px solid transparent;
+  border-radius: 20px;
+  font-size: var(--body-font-size-s);
+  font-family: var(--body-font-family);
+  color: var(--text-color);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.refine-suggestions button:hover {
+  background: var(--background-color);
+  border-color: var(--color-gray-light);
+}
+
+.refine-suggestions button:active {
+  background: var(--color-green-cta);
+  color: var(--cta-primary-text);
+  border-color: var(--color-green-cta);
+}
+
+/* Dynamic suggestion based on context */
+.refine-suggestions button[data-type="filter"] {
+  border-left: 3px solid var(--accent-color);
+}
+
+.refine-suggestions button[data-type="sort"] {
+  border-left: 3px solid var(--color-green-cta);
+}
+
+.refine-suggestions button[data-type="compare"] {
+  border-left: 3px solid #c586c0;
+}
+
+/* ============================================
+   Refinement Status
+   ============================================ */
+
+.refine-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) 0;
+  font-size: var(--body-font-size-s);
+  color: var(--text-color-light);
+}
+
+.refine-status.refining {
+  color: var(--color-green-cta);
+}
+
+.refine-status .spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--color-gray-lighter);
+  border-top-color: var(--color-green-cta);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ============================================
+   Refinement History
+   ============================================ */
+
+.refine-history {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) 0;
+  max-width: 800px;
+  margin: 0 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.refine-history::-webkit-scrollbar {
+  display: none;
+}
+
+.refine-history-label {
+  font-size: var(--body-font-size-xs);
+  color: var(--text-color-light);
+  white-space: nowrap;
+}
+
+.refine-history-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  background: var(--color-gray-lighter);
+  border-radius: var(--border-radius-sm);
+  font-size: var(--body-font-size-xs);
+  white-space: nowrap;
+}
+
+.refine-history-item .arrow {
+  color: var(--color-gray-light);
+}
+
+.refine-history-item .query {
+  color: var(--text-color);
+}
+
+.refine-history-clear {
+  background: none;
+  border: none;
+  color: var(--text-color-light);
+  font-size: var(--body-font-size-xs);
+  cursor: pointer;
+  padding: var(--spacing-xs);
+}
+
+.refine-history-clear:hover {
+  color: var(--text-color);
+}
+
+/* ============================================
+   Compact Mode (for mobile)
+   ============================================ */
+
+@media (max-width: 768px) {
+  .refine-bar {
+    padding: var(--spacing-sm) var(--spacing-md);
+  }
+
+  .refine-form {
+    flex-direction: column;
+  }
+
+  .refine-form button[type="submit"] {
+    width: 100%;
+  }
+
+  .refine-suggestions {
+    justify-content: center;
+  }
+}
+
+/* ============================================
+   Floating Mode (alternative placement)
+   ============================================ */
+
+.refine-bar.floating {
+  position: fixed;
+  bottom: var(--spacing-lg);
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - var(--spacing-xl) * 2);
+  max-width: 600px;
+  border-radius: var(--border-radius-md);
+  border: 1px solid var(--color-gray-lighter);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.15);
+}
+
+/* ============================================
+   Help Trigger (Frustration Response)
+   ============================================ */
+
+.refine-help-trigger {
+  position: fixed;
+  bottom: 80px;
+  right: var(--spacing-lg);
+  background: var(--color-green-cta);
+  color: var(--cta-primary-text);
+  padding: var(--spacing-md) var(--spacing-lg);
+  border-radius: 24px;
+  box-shadow: 0 4px 16px rgba(121, 185, 40, 0.4);
+  font-size: var(--body-font-size-s);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  animation: pulseHelp 2s ease-in-out infinite;
+  z-index: 101;
+}
+
+@keyframes pulseHelp {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 4px 16px rgba(121, 185, 40, 0.4);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 6px 24px rgba(121, 185, 40, 0.6);
+  }
+}
+
+.refine-help-trigger:hover {
+  animation: none;
+  transform: scale(1.05);
+}
+
+/* ============================================
+   Support Triage Block (Injected Help)
+   ============================================ */
+
+.support-triage-injected {
+  background: linear-gradient(135deg, var(--color-gray-lighter) 0%, var(--background-color) 100%);
+  border: 1px solid var(--color-gray-light);
+  border-radius: var(--border-radius-md);
+  padding: var(--spacing-xl);
+  margin: var(--spacing-lg) 0;
+  animation: slideInHelp 0.4s ease-out;
+}
+
+@keyframes slideInHelp {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.support-triage-injected h3 {
+  margin: 0 0 var(--spacing-md);
+  font-size: var(--heading-font-size-s);
+  font-weight: var(--font-weight-medium);
+}
+
+.support-triage-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.support-triage-option {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md);
+  background: var(--background-color);
+  border: 1px solid var(--color-gray-lighter);
+  border-radius: var(--border-radius-sm);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.support-triage-option:hover {
+  border-color: var(--color-green-cta);
+  background: rgba(121, 185, 40, 0.05);
+}
+
+.support-triage-option .icon {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-gray-lighter);
+  border-radius: 50%;
+  font-size: 16px;
+}
+
+.support-triage-option .text {
+  flex: 1;
+  font-size: var(--body-font-size-m);
+}
+
+/* ============================================
+   Clarifying Questions
+   ============================================ */
+
+.clarifying-questions {
+  background: var(--background-color);
+  border: 1px solid var(--color-gray-lighter);
+  border-radius: var(--border-radius-md);
+  padding: var(--spacing-lg);
+  margin: var(--spacing-lg) 0;
+  animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.clarifying-questions h4 {
+  margin: 0 0 var(--spacing-md);
+  font-size: var(--body-font-size-l);
+  font-weight: var(--font-weight-medium);
+}
+
+.clarifying-questions ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.clarifying-questions li {
+  background: var(--color-gray-lighter);
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-radius: 20px;
+  font-size: var(--body-font-size-s);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.clarifying-questions li:hover {
+  background: var(--color-green-cta);
+  color: var(--cta-primary-text);
+}
+
+/* ============================================
+   Reduced Motion
+   ============================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  .refine-bar {
+    animation: none;
+    transform: translateY(0);
+  }
+
+  .refine-help-trigger {
+    animation: none;
+  }
+
+  .support-triage-injected,
+  .clarifying-questions {
+    animation: none;
+  }
+
+  .refine-status .spinner {
+    animation: none;
+    border-color: var(--color-green-cta);
+  }
+}

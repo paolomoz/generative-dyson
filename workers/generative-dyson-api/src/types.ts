@@ -291,9 +291,59 @@ export type SSEEvent =
   | { event: 'classification'; data: IntentClassification }
   | { event: 'retrieval'; data: { products: number; guides: number; faqs: number; videos: number } }
   | { event: 'reasoning'; data: { selectedBlocks: string[]; rationale: string; confidence: number } }
-  | { event: 'block'; data: { index: number; type: string; html: string; sectionStyle?: string } }
+  | { event: 'block'; data: { index: number; type: string; html: string; sectionStyle?: string; blockId?: string } }
   | { event: 'complete'; data: GenerationCompleteData }
-  | { event: 'error'; data: { message: string; code?: string } };
+  | { event: 'error'; data: { message: string; code?: string } }
+  // Refinement events
+  | { event: 'refinement-start'; data: { affectedBlocks: string[]; message: string } }
+  | { event: 'block-update'; data: { blockId: string; html: string; transition: BlockTransition } }
+  | { event: 'block-remove'; data: { blockId: string; transition: 'fade' | 'collapse' } };
+
+// Block transition types for refinement animations
+export type BlockTransition = 'morph' | 'fade' | 'slide';
+
+// ============================================
+// Block State Types (for refinement)
+// ============================================
+
+export interface BlockState {
+  id: string;
+  type: BlockType;
+  index: number;
+  productSkus?: string[];      // For product blocks - tracks which products are shown
+  filters?: BlockFilters;      // Applied filters for this block
+  density?: BlockDensity;      // Current display density
+}
+
+export interface BlockFilters {
+  priceRange?: { min: number; max: number };
+  features?: string[];
+  cordless?: boolean;
+  category?: string;
+}
+
+export type BlockDensity = 'summary' | 'default' | 'expanded';
+
+// ============================================
+// Refinement Types
+// ============================================
+
+export type RefinementIntent =
+  | 'filter'      // e.g., "only cordless", "under £400"
+  | 'sort'        // e.g., "cheapest first", "best rated"
+  | 'expand'      // e.g., "tell me more about X"
+  | 'narrow'      // e.g., "just the top 2"
+  | 'compare'     // e.g., "compare these two"
+  | 'remove'      // e.g., "remove the comparison table"
+  | 'clarify';    // e.g., "what does laser detection mean?"
+
+export interface RefinementClassification {
+  intent: RefinementIntent;
+  confidence: number;
+  filters?: BlockFilters;
+  targetBlocks?: string[];    // Which blocks are affected
+  parameters?: Record<string, unknown>;
+}
 
 export interface GenerationCompleteData {
   totalBlocks: number;

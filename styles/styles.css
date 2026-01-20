@@ -599,19 +599,73 @@ body.generating-mode main {
   100% { background-position: -200% 0; }
 }
 
-/* Generation error */
+/* Generation error block */
 .generation-error {
   text-align: center;
-  padding: var(--spacing-4xl) var(--spacing-lg);
+  padding: var(--spacing-3xl) var(--spacing-lg);
+  max-width: 600px;
+  margin: var(--spacing-xl) auto;
+  background: #fff8f8;
+  border: 1px solid #fee2e2;
+  border-radius: var(--border-radius-md);
+}
+
+.generation-error .error-icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto var(--spacing-lg);
+  background: #fee2e2;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
 }
 
 .generation-error h2 {
   color: #c41e3a;
   margin-bottom: var(--spacing-sm);
+  font-size: var(--heading-font-size-m);
+  font-weight: var(--font-weight-medium);
+}
+
+.generation-error .error-message {
+  color: var(--color-gray-medium);
+  margin-bottom: var(--spacing-lg);
+  font-size: var(--body-font-size-m);
+  line-height: var(--line-height-relaxed);
+}
+
+.generation-error .error-details {
+  background: #fef2f2;
+  border: 1px solid #fee2e2;
+  border-radius: var(--border-radius-sm);
+  padding: var(--spacing-md);
+  margin-bottom: var(--spacing-lg);
+  text-align: left;
+  font-family: monospace;
+  font-size: var(--body-font-size-s);
+  color: #991b1b;
+  overflow-x: auto;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.generation-error .error-details summary {
+  cursor: pointer;
+  color: var(--color-gray-medium);
+  font-family: var(--body-font-family);
+  margin-bottom: var(--spacing-sm);
+}
+
+.generation-error .error-actions {
+  display: flex;
+  gap: var(--spacing-md);
+  justify-content: center;
+  flex-wrap: wrap;
 }
 
 .generation-error .retry-btn {
-  margin-top: var(--spacing-lg);
   padding: var(--spacing-md) var(--spacing-xl);
   background: var(--color-green-cta);
   color: var(--color-black);
@@ -619,10 +673,68 @@ body.generating-mode main {
   font-size: var(--body-font-size-m);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
+  border-radius: var(--border-radius-sm);
+  transition: background 0.2s ease;
 }
 
 .generation-error .retry-btn:hover {
   background: var(--color-green-cta-hover);
+}
+
+.generation-error .cancel-btn {
+  padding: var(--spacing-md) var(--spacing-xl);
+  background: transparent;
+  color: var(--color-gray-medium);
+  border: 1px solid var(--color-gray-light);
+  font-size: var(--body-font-size-m);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  border-radius: var(--border-radius-sm);
+  transition: all 0.2s ease;
+}
+
+.generation-error .cancel-btn:hover {
+  border-color: var(--color-gray-dark);
+  color: var(--color-gray-dark);
+}
+
+/* Error type variants */
+.generation-error.timeout-error {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.generation-error.timeout-error .error-icon {
+  background: #fef3c7;
+}
+
+.generation-error.timeout-error h2 {
+  color: #92400e;
+}
+
+.generation-error.timeout-error .error-details {
+  background: #fef3c7;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.generation-error.network-error {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+
+.generation-error.network-error .error-icon {
+  background: #e0f2fe;
+}
+
+.generation-error.network-error h2 {
+  color: #0369a1;
+}
+
+.generation-error.network-error .error-details {
+  background: #e0f2fe;
+  border-color: #bae6fd;
+  color: #0369a1;
 }
 
 /* Publish bar */

@@ -1,0 +1,392 @@
+/**
+ * Block Transitions CSS for Dyson
+ * Animation styles for block updates and progressive disclosure
+ */
+
+/* ============================================
+   Base Block Styles
+   ============================================ */
+
+[data-block-id] {
+  transition: all 0.4s ease-out;
+  position: relative;
+}
+
+/* ============================================
+   Entering Animations
+   ============================================ */
+
+.entering-fade {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.entering-slide {
+  opacity: 0;
+  transform: translateX(20px);
+}
+
+.entered {
+  opacity: 1;
+  transform: translateX(0) translateY(0);
+}
+
+/* ============================================
+   Removal Animations
+   ============================================ */
+
+.removing-fade {
+  animation: fadeOut 0.4s ease-out forwards;
+}
+
+.removing-collapse {
+  animation: collapse 0.4s ease-out forwards;
+}
+
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes collapse {
+  0% {
+    opacity: 1;
+    max-height: var(--block-height, 500px);
+    margin-top: var(--spacing-lg);
+    margin-bottom: var(--spacing-lg);
+  }
+  50% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+    max-height: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+}
+
+/* ============================================
+   Update Highlight Animation
+   ============================================ */
+
+.updating {
+  position: relative;
+}
+
+.updating::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--color-green-cta);
+  border-radius: var(--border-radius-md);
+  opacity: 0;
+  animation: highlightPulse 1.5s ease-out forwards;
+  pointer-events: none;
+  z-index: 10;
+}
+
+@keyframes highlightPulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.01);
+  }
+}
+
+/* Refinement affected indicator */
+.refinement-affected {
+  position: relative;
+}
+
+.refinement-affected::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--color-green-cta);
+  opacity: 0.05;
+  pointer-events: none;
+  animation: pulseBackground 2s ease-in-out infinite;
+}
+
+@keyframes pulseBackground {
+  0%, 100% {
+    opacity: 0.03;
+  }
+  50% {
+    opacity: 0.08;
+  }
+}
+
+/* ============================================
+   Progressive Disclosure - Density Levels
+   ============================================ */
+
+/* Summary density - compact view */
+[data-density="summary"] {
+  --block-padding: var(--spacing-md);
+}
+
+[data-density="summary"] .block-details,
+[data-density="summary"] .expanded-content,
+[data-density="summary"] .specs-table,
+[data-density="summary"] .reviews-snippet,
+[data-density="summary"] .accessories-list {
+  display: none;
+}
+
+[data-density="summary"] .product-card {
+  min-height: auto;
+}
+
+[data-density="summary"] .product-card .product-specs {
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* Default density */
+[data-density="default"],
+[data-block-id]:not([data-density]) {
+  --block-padding: var(--spacing-lg);
+}
+
+/* Expanded density - full details */
+[data-density="expanded"] {
+  --block-padding: var(--spacing-xl);
+}
+
+[data-density="expanded"] .block-details,
+[data-density="expanded"] .expanded-content,
+[data-density="expanded"] .specs-table,
+[data-density="expanded"] .reviews-snippet,
+[data-density="expanded"] .accessories-list {
+  display: block;
+  animation: expandIn 0.4s ease-out;
+}
+
+@keyframes expandIn {
+  from {
+    opacity: 0;
+    max-height: 0;
+  }
+  to {
+    opacity: 1;
+    max-height: 500px;
+  }
+}
+
+/* Density transition smoothing */
+[data-block-id] .product-specs,
+[data-block-id] .block-details,
+[data-block-id] .expanded-content {
+  transition: max-height 0.4s ease-out, opacity 0.3s ease-out, margin 0.4s ease-out, padding 0.4s ease-out;
+}
+
+/* ============================================
+   Product Card Density Variations
+   ============================================ */
+
+/* Summary: Just image and name/price */
+[data-density="summary"] .product-card {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md);
+}
+
+[data-density="summary"] .product-card .product-image {
+  width: 80px;
+  height: 80px;
+  flex-shrink: 0;
+}
+
+[data-density="summary"] .product-card .product-info {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+[data-density="summary"] .product-card .product-name {
+  font-size: var(--body-font-size-m);
+  margin: 0;
+}
+
+[data-density="summary"] .product-card .product-features,
+[data-density="summary"] .product-card .product-description,
+[data-density="summary"] .product-card .product-cta {
+  display: none;
+}
+
+/* Expanded: Full specs, reviews, accessories */
+[data-density="expanded"] .product-card {
+  padding: var(--spacing-xl);
+}
+
+[data-density="expanded"] .product-card .product-image {
+  width: 100%;
+  max-width: 400px;
+}
+
+[data-density="expanded"] .product-card .expanded-specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--spacing-md);
+  margin-top: var(--spacing-lg);
+  padding-top: var(--spacing-lg);
+  border-top: 1px solid var(--color-gray-lighter);
+}
+
+/* ============================================
+   Comparison Table Density
+   ============================================ */
+
+[data-density="summary"] .comparison-table .feature-row:nth-child(n+4) {
+  display: none;
+}
+
+[data-density="summary"] .comparison-table::after {
+  content: 'Show all features';
+  display: block;
+  text-align: center;
+  padding: var(--spacing-md);
+  color: var(--accent-color);
+  cursor: pointer;
+  font-size: var(--body-font-size-s);
+}
+
+[data-density="expanded"] .comparison-table .feature-row {
+  display: table-row;
+}
+
+/* ============================================
+   Viewport Awareness
+   ============================================ */
+
+.in-viewport {
+  /* Can be used for lazy loading or animations */
+}
+
+[data-block-id]:not(.in-viewport) {
+  /* Optional: reduce complexity when out of view */
+}
+
+/* ============================================
+   Loading States During Refinement
+   ============================================ */
+
+.block-loading {
+  position: relative;
+  pointer-events: none;
+}
+
+.block-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.4) 50%,
+    transparent 100%
+  );
+  animation: shimmerSweep 1.5s infinite;
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ============================================
+   Interest Indicator
+   ============================================ */
+
+[data-interest-level="high"] {
+  box-shadow: 0 0 0 2px var(--color-green-cta);
+}
+
+[data-interest-level="high"]::before {
+  content: 'Showing more details';
+  position: absolute;
+  top: -24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--color-green-cta);
+  color: var(--color-black);
+  font-size: var(--body-font-size-xs);
+  padding: 2px 8px;
+  border-radius: var(--border-radius-sm);
+  white-space: nowrap;
+}
+
+/* ============================================
+   Staggered Animation for Multiple Items
+   ============================================ */
+
+.product-cards [data-product-sku] {
+  opacity: 0;
+  animation: staggerFadeIn 0.4s ease-out forwards;
+}
+
+.product-cards [data-product-sku]:nth-child(1) { animation-delay: 0ms; }
+.product-cards [data-product-sku]:nth-child(2) { animation-delay: 100ms; }
+.product-cards [data-product-sku]:nth-child(3) { animation-delay: 200ms; }
+.product-cards [data-product-sku]:nth-child(4) { animation-delay: 300ms; }
+.product-cards [data-product-sku]:nth-child(5) { animation-delay: 400ms; }
+.product-cards [data-product-sku]:nth-child(6) { animation-delay: 500ms; }
+
+@keyframes staggerFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ============================================
+   Reduced Motion Support
+   ============================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  [data-block-id],
+  [data-block-id] * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .updating::before,
+  .refinement-affected::after,
+  .block-loading::after {
+    animation: none;
+  }
+}

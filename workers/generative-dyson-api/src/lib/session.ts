@@ -12,6 +12,30 @@ export interface Session {
   metadata: SessionMetadata;
   profile: UserProfile;
   journeyStage: JourneyStage;
+  // Page state for refinement
+  currentPage?: PageState;
+  refinementHistory?: RefinementHistoryItem[];
+}
+
+export interface PageState {
+  query: string;
+  blocks: BlockStateItem[];
+  generatedAt: string;
+}
+
+export interface BlockStateItem {
+  id: string;
+  type: string;
+  index: number;
+  productSkus?: string[];
+  filters?: Record<string, unknown>;
+}
+
+export interface RefinementHistoryItem {
+  originalQuery: string;
+  refinement: string;
+  affectedBlocks: string[];
+  timestamp: string;
 }
 
 export interface SessionMetadata {
@@ -156,4 +180,71 @@ function generateSessionId(): string {
   const timestamp = Date.now().toString(36);
   const random = Math.random().toString(36).substring(2, 10);
   return `${timestamp}-${random}`;
+}
+
+/**
+ * Update session with current page state (for refinement)
+ */
+export async function updatePageState(
+  session: Session,
+  query: string,
+  blocks: BlockStateItem[],
+  cache: KVNamespace
+): Promise<Session> {
+  session.currentPage = {
+    query,
+    blocks,
+    generatedAt: new Date().toISOString(),
+  };
+  session.lastActiveAt = new Date().toISOString();
+
+  await cache.put(`session:${session.id}`, JSON.stringify(session), {
+    expirationTtl: 86400 * 7,
+  });
+
+  return session;
+}
+
+/**
+ * Add a refinement to session history
+ */
+export async function addRefinementToHistory(
+  session: Session,
+  originalQuery: string,
+  refinement: string,
+  affectedBlocks: string[],
+  cache: KVNamespace
+): Promise<Session> {
+  if (!session.refinementHistory) {
+    session.refinementHistory = [];
+  }
+
+  session.refinementHistory.push({
+    originalQuery,
+    refinement,
+    affectedBlocks,
+    timestamp: new Date().toISOString(),
+  });
+
+  // Keep only last 10 refinements
+  if (session.refinementHistory.length > 10) {
+    session.refinementHistory = session.refinementHistory.slice(-10);
+  }
+
+  session.lastActiveAt = new Date().toISOString();
+
+  await cache.put(`session:${session.id}`, JSON.stringify(session), {
+    expirationTtl: 86400 * 7,
+  });
+
+  return session;
+}
+
+/**
+ * Generate a unique block ID
+ */
+export function generateBlockId(type: string, index: number): string {
+  const timestamp = Date.now().toString(36).slice(-4);
+  const random = Math.random().toString(36).substring(2, 6);
+  return `block-${type}-${index}-${timestamp}${random}`;
 }

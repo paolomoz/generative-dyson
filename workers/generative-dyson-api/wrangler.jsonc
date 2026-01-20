@@ -51,7 +51,7 @@
   "vars": {
     "DA_ORG": "ffroese",
     "DA_REPO": "generative-dyson",
-    "MODEL_PRESET": "production",
+    "MODEL_PRESET": "fast",
     "DEBUG": "false"
   },
 
@@ -67,7 +67,7 @@
       "vars": {
         "DA_ORG": "ffroese",
         "DA_REPO": "generative-dyson",
-        "MODEL_PRESET": "production",
+        "MODEL_PRESET": "fast",
         "DEBUG": "false"
       }
     },

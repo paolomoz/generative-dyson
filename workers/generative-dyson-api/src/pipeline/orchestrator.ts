@@ -114,15 +114,24 @@ export async function runPipeline(
     console.log(`[Pipeline] Cerebras API key configured: ${!!env.CEREBRAS_API_KEY}`);
   }
 
+  // Track current stage for error reporting
+  let currentStage = 'initialization';
+
   try {
     // Phase 1: Classification
+    currentStage = 'classification';
     startTiming('classification');
     await stream.write({
       event: 'progress',
       data: { step: 'classification', message: 'Analyzing your query...', preset },
     });
 
-    const classification = await classifyQueryWithAI(query, env as unknown as TypesEnv, preset);
+    let classification;
+    try {
+      classification = await classifyQueryWithAI(query, env as unknown as TypesEnv, preset);
+    } catch (classifyError) {
+      throw new Error(`Classification failed: ${classifyError}`);
+    }
     endTiming('classification');
 
     await stream.write({
@@ -146,17 +155,23 @@ export async function runPipeline(
     const sessionContext = session ? buildSessionContext(session) : '';
 
     // Phase 2: RAG Retrieval
+    currentStage = 'retrieval';
     startTiming('retrieval');
     await stream.write({
       event: 'progress',
       data: { step: 'retrieval', message: 'Gathering relevant information...' },
     });
 
-    const context = await retrieveContext(query, classification, {
-      DB: env.DB,
-      VECTORIZE: env.VECTORIZE,
-      AI: env.AI,
-    });
+    let context;
+    try {
+      context = await retrieveContext(query, classification, {
+        DB: env.DB,
+        VECTORIZE: env.VECTORIZE,
+        AI: env.AI,
+      });
+    } catch (retrievalError) {
+      throw new Error(`Retrieval failed: ${retrievalError}`);
+    }
     endTiming('retrieval');
 
     await stream.write({
@@ -181,6 +196,7 @@ export async function runPipeline(
     });
 
     // Stage 3: Deep Reasoning (Claude Opus)
+    currentStage = 'reasoning';
     startTiming('reasoning');
     await stream.write({
       event: 'progress',
@@ -259,14 +275,19 @@ export async function runPipeline(
       },
     };
 
-    const reasoning = await analyzeAndSelectBlocks(
-      query,
-      intentForReasoning,
-      ragContextForReasoning,
-      env as unknown as TypesEnv,
-      undefined, // sessionContext for reasoning (optional)
-      preset
-    );
+    let reasoning;
+    try {
+      reasoning = await analyzeAndSelectBlocks(
+        query,
+        intentForReasoning,
+        ragContextForReasoning,
+        env as unknown as TypesEnv,
+        undefined, // sessionContext for reasoning (optional)
+        preset
+      );
+    } catch (reasoningError) {
+      throw new Error(`Reasoning failed: ${reasoningError}`);
+    }
     endTiming('reasoning');
 
     await stream.write({
@@ -288,6 +309,7 @@ export async function runPipeline(
     });
 
     // Stage 4: Content Generation (using reasoning output)
+    currentStage = 'generation';
     startTiming('generation');
     await stream.write({
       event: 'progress',
@@ -297,20 +319,25 @@ export async function runPipeline(
     // Extract selected atom types from reasoning
     const selectedAtoms = reasoning.selectedBlocks.map(b => b.type);
 
-    const generation = await generateContentAtoms(
-      query,
-      classification,
-      context,
-      {
-        ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
-        CEREBRAS_API_KEY: env.CEREBRAS_API_KEY,
-        MODEL_PRESET: env.MODEL_PRESET,
-        DEBUG: env.DEBUG,
-      },
-      sessionContext,
-      preset,
-      selectedAtoms
-    );
+    let generation;
+    try {
+      generation = await generateContentAtoms(
+        query,
+        classification,
+        context,
+        {
+          ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
+          CEREBRAS_API_KEY: env.CEREBRAS_API_KEY,
+          MODEL_PRESET: env.MODEL_PRESET,
+          DEBUG: env.DEBUG,
+        },
+        sessionContext,
+        preset,
+        selectedAtoms
+      );
+    } catch (generationError) {
+      throw new Error(`Content generation failed: ${generationError}`);
+    }
     endTiming('generation');
 
     // Debug: Full generation output
@@ -327,16 +354,22 @@ export async function runPipeline(
     });
 
     // Stage 5: Block Rendering
+    currentStage = 'rendering';
     startTiming('rendering');
     await stream.write({
       event: 'progress',
       data: { step: 'rendering', message: 'Building page blocks...' },
     });
 
-    const blocks = renderBlocks(generation.atoms, {
-      baseUrl,
-      imageBaseUrl,
-    });
+    let blocks;
+    try {
+      blocks = renderBlocks(generation.atoms, {
+        baseUrl,
+        imageBaseUrl,
+      });
+    } catch (renderError) {
+      throw new Error(`Block rendering failed: ${renderError}`);
+    }
     endTiming('rendering');
 
     // Debug: Rendered blocks summary
@@ -393,10 +426,14 @@ export async function runPipeline(
       slug: generation.slug,
     };
   } catch (error) {
-    console.error('Pipeline error:', error);
+    console.error(`Pipeline error at stage ${currentStage}:`, error);
     await stream.write({
       event: 'error',
-      data: { message: String(error) },
+      data: {
+        message: String(error),
+        stage: currentStage,
+        duration: timings[currentStage]?.duration || Date.now() - (timings[currentStage]?.start || Date.now()),
+      },
     });
     return {
       success: false,

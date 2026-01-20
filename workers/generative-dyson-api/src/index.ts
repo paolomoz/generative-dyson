@@ -5,9 +5,12 @@
 
 import { runPipeline, createStreamWriter } from './pipeline/orchestrator';
 import { classifyQueryWithAI } from './pipeline/classifier';
-import { getOrCreateSession } from './lib/session';
+import { getOrCreateSession, addRefinementToHistory } from './lib/session';
 import { trackSessionStart } from './lib/tracking';
 import { persistAndPublish, buildDAPageHtml, type DAEnv } from './lib/da-client';
+import { classifyRefinement, generateRefinementMessage } from './pipeline/refiner';
+import { predictNextQueries } from './lib/predictor';
+import type { BlockState } from './types';
 
 export interface Env extends DAEnv {
   IMAGES: R2Bucket;
@@ -54,6 +57,21 @@ export default {
       if (path === '/api/persist' && request.method === 'POST') {
         // DA persistence endpoint
         return handlePersist(request, env);
+      }
+
+      if (path === '/api/refine' && request.method === 'POST') {
+        // Refinement endpoint for conversational page updates
+        return handleRefine(request, env, ctx);
+      }
+
+      if (path === '/api/predict' && request.method === 'GET') {
+        // Prediction endpoint for pre-loading
+        return handlePredict(request, env);
+      }
+
+      if (path === '/api/prerender' && request.method === 'GET') {
+        // Pre-render endpoint for background loading
+        return handlePrerender(request, env, ctx);
       }
 
       if (path.startsWith('/images/')) {
@@ -237,6 +255,107 @@ async function handlePersist(request: Request, env: Env): Promise<Response> {
       success: false,
       error: (error as Error).message,
     }), { status: 500, headers: corsHeaders });
+  }
+}
+
+/**
+ * Handle refinement requests for conversational page updates
+ */
+async function handleRefine(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const corsHeaders = {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+    'Access-Control-Allow-Origin': '*',
+    'X-Accel-Buffering': 'no',
+  };
+
+  try {
+    const body = await request.json() as {
+      sessionId: string;
+      query: string;
+      currentBlocks: BlockState[];
+      previousQuery: string;
+    };
+
+    // Validate required fields
+    if (!body.query || !body.currentBlocks || !body.previousQuery) {
+      return new Response(JSON.stringify({
+        error: 'Missing required fields: query, currentBlocks, previousQuery',
+      }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+      });
+    }
+
+    // Get session
+    const session = await getOrCreateSession(body.sessionId, env.CACHE);
+
+    // Classify the refinement
+    const classification = classifyRefinement(body.query, body.currentBlocks);
+    const message = generateRefinementMessage(classification);
+
+    // Add refinement to session history
+    await addRefinementToHistory(
+      session,
+      body.previousQuery,
+      body.query,
+      classification.targetBlocks || [],
+      env.CACHE
+    );
+
+    // Create SSE stream for refinement updates
+    const { readable, writable } = new TransformStream();
+    const writer = writable.getWriter();
+    const encoder = new TextEncoder();
+
+    // Helper to write SSE events
+    const writeEvent = async (event: string, data: unknown) => {
+      await writer.write(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+    };
+
+    // Start streaming refinement updates
+    ctx.waitUntil((async () => {
+      try {
+        // Send refinement-start event
+        await writeEvent('refinement-start', {
+          affectedBlocks: classification.targetBlocks || [],
+          message,
+        });
+
+        // For now, return classification info
+        // In a full implementation, this would generate delta updates
+        await writeEvent('refinement-classification', {
+          intent: classification.intent,
+          confidence: classification.confidence,
+          filters: classification.filters,
+          targetBlocks: classification.targetBlocks,
+          parameters: classification.parameters,
+        });
+
+        // Send complete event
+        await writeEvent('refinement-complete', {
+          message: 'Refinement processed',
+          affectedBlocks: classification.targetBlocks?.length || 0,
+        });
+      } catch (error) {
+        console.error('Refinement error:', error);
+        await writeEvent('error', { message: String(error) });
+      } finally {
+        await writer.close();
+      }
+    })());
+
+    return new Response(readable, { headers: corsHeaders });
+  } catch (error) {
+    console.error('Refine error:', error);
+    return new Response(JSON.stringify({
+      error: 'Refinement failed',
+      message: String(error),
+    }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+    });
   }
 }
 
@@ -588,6 +707,109 @@ async function handleSearch(request: Request, env: Env): Promise<Response> {
     console.error('Search error:', error);
     return new Response(JSON.stringify({
       error: 'Search failed',
+      message: String(error),
+    }), { status: 500, headers: corsHeaders });
+  }
+}
+
+/**
+ * Handle prediction requests for pre-loading
+ */
+async function handlePredict(request: Request, env: Env): Promise<Response> {
+  const corsHeaders = {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+  };
+
+  const url = new URL(request.url);
+  const sessionId = url.searchParams.get('sessionId');
+
+  if (!sessionId) {
+    return new Response(JSON.stringify({
+      predictions: [],
+      message: 'No session ID provided',
+    }), { headers: corsHeaders });
+  }
+
+  try {
+    // Get session
+    const session = await getOrCreateSession(sessionId, env.CACHE);
+
+    // Generate predictions
+    const predictions = predictNextQueries(session, session.currentPage);
+
+    return new Response(JSON.stringify({
+      predictions: predictions.map(p => ({
+        query: p.query,
+        confidence: p.confidence,
+        trigger: p.trigger,
+      })),
+      sessionId: session.id,
+    }), { headers: corsHeaders });
+  } catch (error) {
+    console.error('Predict error:', error);
+    return new Response(JSON.stringify({
+      error: 'Prediction failed',
+      message: String(error),
+    }), { status: 500, headers: corsHeaders });
+  }
+}
+
+/**
+ * Handle pre-render requests for background loading
+ */
+async function handlePrerender(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const corsHeaders = {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+  };
+
+  const url = new URL(request.url);
+  const query = url.searchParams.get('query');
+  const sessionId = url.searchParams.get('sessionId');
+
+  if (!query) {
+    return new Response(JSON.stringify({
+      error: 'Query parameter required',
+    }), { status: 400, headers: corsHeaders });
+  }
+
+  try {
+    // Check cache first
+    const cacheKey = `prerender:${query.toLowerCase().trim()}`;
+    const cached = await env.CACHE.get(cacheKey, 'json') as { blocks: unknown[]; generatedAt: string } | null;
+
+    if (cached) {
+      return new Response(JSON.stringify({
+        query,
+        blocks: cached.blocks,
+        generatedAt: cached.generatedAt,
+        fromCache: true,
+      }), { headers: corsHeaders });
+    }
+
+    // Get session for personalization
+    const session = sessionId ? await getOrCreateSession(sessionId, env.CACHE) : null;
+
+    // Quick classification only (no full generation for prerender)
+    const preset = env.MODEL_PRESET || 'production';
+    const classification = await classifyQueryWithAI(query, env, preset);
+
+    // Return classification info for client-side caching decisions
+    return new Response(JSON.stringify({
+      query,
+      classification: {
+        intentType: classification.type,
+        category: classification.category,
+        keywords: classification.keywords,
+      },
+      prerendered: false,
+      message: 'Classification complete. Full prerendering available on demand.',
+    }), { headers: corsHeaders });
+  } catch (error) {
+    console.error('Prerender error:', error);
+    return new Response(JSON.stringify({
+      error: 'Prerender failed',
       message: String(error),
     }), { status: 500, headers: corsHeaders });
   }
