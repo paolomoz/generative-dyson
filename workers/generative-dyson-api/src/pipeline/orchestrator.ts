@@ -9,6 +9,7 @@ import { generateContentAtoms, type GenerationResult } from './generator';
 import { renderBlocks, type RenderedBlock } from './renderer';
 import { analyzeAndSelectBlocks } from '../ai-clients/reasoning-engine';
 import { type Session, buildSessionContext } from '../lib/session';
+import { ModelFactory } from '../ai-clients/model-factory';
 import type { IntentType, Env as TypesEnv } from '../types';
 
 export interface Env {
@@ -98,20 +99,48 @@ export async function runPipeline(
     return timings[stage]?.duration || 0;
   };
 
+  // Collect logs to send to client
+  const logs: string[] = [];
+  const log = (message: string) => {
+    const timestamp = new Date().toISOString();
+    const logLine = `[${timestamp}] ${message}`;
+    logs.push(logLine);
+    console.log(message);
+  };
+
   // Helper to emit debug events
   const emitDebug = async (stage: string, data: Record<string, unknown>) => {
     if (debug) {
-      await stream.write({
-        event: 'debug',
-        data: { stage, timestamp: Date.now(), duration: getDuration(stage), ...data },
-      });
+      try {
+        // Test JSON serialization first to catch circular references or BigInt
+        const debugPayload = { stage, timestamp: Date.now(), duration: getDuration(stage), logs: [...logs], ...data };
+        JSON.stringify(debugPayload); // Will throw if serialization fails
+        await stream.write({
+          event: 'debug',
+          data: debugPayload,
+        });
+        // Clear logs after sending
+        logs.length = 0;
+      } catch (debugError) {
+        console.error(`[Pipeline] Failed to emit debug event for ${stage}:`, debugError);
+        // Still try to send a minimal debug event
+        await stream.write({
+          event: 'debug',
+          data: { stage, timestamp: Date.now(), error: `Debug serialization failed: ${debugError}` },
+        });
+        logs.length = 0;
+      }
     }
   };
 
-  // Log model preset being used
+  // Create model factory to get model configs for debugging
+  const modelFactory = new ModelFactory(preset);
+
+  // Always log model preset being used for debugging
+  log(`[Pipeline] Using model preset: ${preset}, env.MODEL_PRESET: ${env.MODEL_PRESET}`);
+  log(`[Pipeline] Reasoning model config: ${JSON.stringify(modelFactory.getConfig('reasoning'))}`);
   if (env.DEBUG === 'true' || debug) {
-    console.log(`[Pipeline] Using model preset: ${preset}`);
-    console.log(`[Pipeline] Cerebras API key configured: ${!!env.CEREBRAS_API_KEY}`);
+    log(`[Pipeline] Cerebras API key configured: ${!!env.CEREBRAS_API_KEY}`);
   }
 
   // Track current stage for error reporting
@@ -149,6 +178,7 @@ export async function runPipeline(
     await emitDebug('classification', {
       input: { query },
       output: classification,
+      modelInfo: classification.modelInfo,
     });
 
     // Build session context for personalization
@@ -277,6 +307,7 @@ export async function runPipeline(
 
     let reasoning;
     try {
+      log('[Pipeline] Starting reasoning phase...');
       reasoning = await analyzeAndSelectBlocks(
         query,
         intentForReasoning,
@@ -285,8 +316,36 @@ export async function runPipeline(
         undefined, // sessionContext for reasoning (optional)
         preset
       );
+      log('[Pipeline] Reasoning completed successfully');
+      log('[Pipeline] Reasoning modelInfo: ' + JSON.stringify(reasoning.modelInfo));
     } catch (reasoningError) {
-      throw new Error(`Reasoning failed: ${reasoningError}`);
+      endTiming('reasoning');
+      const errorMessage = reasoningError instanceof Error ? reasoningError.message : String(reasoningError);
+      log('[Pipeline] Reasoning failed: ' + errorMessage);
+
+      // Emit debug info about the failure
+      const reasoningConfig = modelFactory.getConfig('reasoning');
+      await emitDebug('reasoning', {
+        error: errorMessage,
+        modelInfo: {
+          provider: reasoningConfig.provider,
+          model: reasoningConfig.model,
+        },
+      });
+
+      // Send error event and stop pipeline
+      await stream.write({
+        event: 'error',
+        data: {
+          message: `Reasoning failed: ${errorMessage}`,
+          stage: 'reasoning',
+          duration: getDuration('reasoning'),
+        },
+      });
+      return {
+        success: false,
+        error: `Reasoning failed: ${errorMessage}`,
+      };
     }
     endTiming('reasoning');
 
@@ -300,13 +359,16 @@ export async function runPipeline(
       },
     });
 
-    // Debug: Full reasoning output
+    // Debug: Full reasoning output - use modelInfo from reasoning result
+    log('[Pipeline] Emitting reasoning debug event...');
     await emitDebug('reasoning', {
       selectedBlocks: reasoning.selectedBlocks,
       reasoning: reasoning.reasoning,
       userJourney: reasoning.userJourney,
       confidence: reasoning.confidence,
+      modelInfo: reasoning.modelInfo,
     });
+    log('[Pipeline] Reasoning debug event emitted');
 
     // Stage 4: Content Generation (using reasoning output)
     currentStage = 'generation';
@@ -341,6 +403,7 @@ export async function runPipeline(
     endTiming('generation');
 
     // Debug: Full generation output
+    const contentConfig = modelFactory.getConfig('content');
     await emitDebug('generation', {
       title: generation.title,
       description: generation.description,
@@ -351,6 +414,10 @@ export async function runPipeline(
         contentPreview: JSON.stringify(a.content ?? {}).substring(0, 200) + '...',
       })),
       requestedAtoms: selectedAtoms,
+      modelInfo: {
+        provider: contentConfig.provider,
+        model: contentConfig.model,
+      },
     });
 
     // Stage 5: Block Rendering

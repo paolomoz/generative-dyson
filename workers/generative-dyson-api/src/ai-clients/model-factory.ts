@@ -243,8 +243,13 @@ export class ModelFactory {
       usage: { input_tokens: number; output_tokens: number };
     };
 
+    const content = data.content[0]?.text;
+    if (!content) {
+      throw new Error(`Anthropic API returned empty content for model ${config.model}`);
+    }
+
     return {
-      content: data.content[0]?.text || '',
+      content,
       model: data.model,
       usage: {
         inputTokens: data.usage.input_tokens,
@@ -304,8 +309,13 @@ export class ModelFactory {
       usage: { prompt_tokens: number; completion_tokens: number };
     };
 
+    const content = data.choices[0]?.message?.content;
+    if (!content) {
+      throw new Error(`Cerebras API returned empty content for model ${config.model}`);
+    }
+
     return {
-      content: data.choices[0]?.message?.content || '',
+      content,
       model: data.model,
       usage: {
         inputTokens: data.usage.prompt_tokens,

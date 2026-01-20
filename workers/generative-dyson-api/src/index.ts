@@ -113,6 +113,8 @@ async function handleStream(request: Request, env: Env, ctx: ExecutionContext): 
   const preset = url.searchParams.get('preset') || env.MODEL_PRESET || 'production';
   const debug = url.searchParams.get('debug') === 'true';
 
+  console.log(`[API] Preset from URL: ${url.searchParams.get('preset')}, from env: ${env.MODEL_PRESET}, effective: ${preset}`);
+
   if (!query) {
     return new Response(JSON.stringify({ error: 'Query parameter required' }), {
       status: 400,

@@ -552,8 +552,12 @@ export async function analyzeAndSelectBlocks(
   env: Env,
   sessionContext?: SessionContext,
   preset?: string
-): Promise<ReasoningResult> {
-  const modelFactory = new ModelFactory(preset || env.MODEL_PRESET || 'production');
+): Promise<ReasoningResult & { modelInfo?: { provider: string; model: string } }> {
+  const effectivePreset = preset || env.MODEL_PRESET || 'production';
+  const modelFactory = new ModelFactory(effectivePreset);
+  const reasoningConfig = modelFactory.getConfig('reasoning');
+
+  console.log(`[ReasoningEngine] Using preset: ${effectivePreset}, model: ${reasoningConfig.provider}/${reasoningConfig.model}`);
 
   // Debug: Log session context
   const lastQuery = sessionContext?.previousQueries?.slice(-1)[0];
@@ -578,19 +582,21 @@ export async function analyzeAndSelectBlocks(
     },
   ];
 
-  try {
-    const response = await modelFactory.call('reasoning', messages, env);
-    const result = parseReasoningResponse(response.content);
+  // Call the model - let errors propagate to the caller
+  const response = await modelFactory.call('reasoning', messages, env);
+  const result = parseReasoningResponse(response.content);
 
-    // Ensure required blocks are present
-    result.selectedBlocks = ensureRequiredBlocks(result.selectedBlocks);
+  // Ensure required blocks are present
+  result.selectedBlocks = ensureRequiredBlocks(result.selectedBlocks);
 
-    return result;
-  } catch (error) {
-    console.error('[ReasoningEngine] Error:', error instanceof Error ? error.message : error);
-    // Return fallback result
-    return getFallbackReasoningResult(intent);
-  }
+  // Return result with model info
+  return {
+    ...result,
+    modelInfo: {
+      provider: reasoningConfig.provider,
+      model: response.model || reasoningConfig.model,
+    },
+  };
 }
 
 /**

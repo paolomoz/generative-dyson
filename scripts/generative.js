@@ -39,7 +39,6 @@ export async function generatePage(query, container, options = {}) {
     onError = () => {},
     onDebug = () => {},
     sessionId = getOrCreateSessionId(),
-    preset = getPresetFromUrl() || 'production',
     debug = getDebugFromUrl(),
   } = options;
 
@@ -86,7 +85,6 @@ export async function generatePage(query, container, options = {}) {
     onError,
     onDebug,
     sessionId,
-    preset,
     debug,
     debugPanel,
   });
@@ -96,7 +94,7 @@ export async function generatePage(query, container, options = {}) {
  * Connect to SSE stream with automatic retry on failure
  */
 async function connectWithRetry(query, container, shimmer, state, callbacks) {
-  const { onProgress, onBlock, onImageReady, onComplete, onError, onDebug, sessionId, preset, debug, debugPanel } = callbacks;
+  const { onProgress, onBlock, onImageReady, onComplete, onError, onDebug, sessionId, debug, debugPanel } = callbacks;
 
   while (state.retryCount <= MAX_RETRIES && !state.completed) {
     try {
@@ -139,15 +137,12 @@ async function connectWithRetry(query, container, shimmer, state, callbacks) {
  * Connect to SSE stream and process events with timeout detection
  */
 async function connectAndStream(query, container, shimmer, state, callbacks) {
-  const { onProgress, onBlock, onImageReady, onComplete, onError, onDebug, sessionId, preset, debug, debugPanel } = callbacks;
+  const { onProgress, onBlock, onImageReady, onComplete, onError, onDebug, sessionId, debug, debugPanel } = callbacks;
 
-  // Build URL with resume parameters
+  // Build URL with resume parameters (preset is determined by worker's MODEL_PRESET env var)
   const url = new URL(`${API_BASE}/api/stream`);
   url.searchParams.set('query', query);
   url.searchParams.set('sessionId', sessionId);
-  if (preset) {
-    url.searchParams.set('preset', preset);
-  }
   if (debug) {
     url.searchParams.set('debug', 'true');
   }
@@ -587,6 +582,25 @@ function createDebugPanel() {
       font-weight: normal;
       font-size: 10px;
     }
+    .debug-entry-model {
+      color: #ce9178;
+      font-weight: normal;
+      font-size: 10px;
+    }
+    .debug-entry-logs {
+      margin: 4px 0;
+      padding: 4px 8px;
+      background: #1a1a2e;
+      border-radius: 4px;
+      font-size: 10px;
+      font-family: monospace;
+    }
+    .debug-log-line {
+      color: #8be9fd;
+      padding: 1px 0;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
   `;
   document.head.appendChild(style);
 
@@ -604,13 +618,29 @@ function addDebugEntry(panel, data) {
   const timestamp = data.timestamp ? new Date(data.timestamp).toLocaleTimeString() : '';
   const stage = data.stage || 'unknown';
   const duration = typeof data.duration === 'number' ? `${data.duration}ms` : '';
-  const { stage: _, timestamp: __, duration: ___, ...displayData } = data;
+
+  // Format model info if available
+  let modelInfoStr = '';
+  if (data.modelInfo) {
+    const provider = data.modelInfo.provider || '';
+    const model = data.modelInfo.model || '';
+    modelInfoStr = `${provider}${model ? ' - ' + model : ''}`;
+  }
+
+  const { stage: _, timestamp: __, duration: ___, modelInfo: ____, logs: _____, ...displayData } = data;
+
+  // Format logs if present
+  let logsHtml = '';
+  if (data.logs && data.logs.length > 0) {
+    logsHtml = `<div class="debug-entry-logs">${data.logs.map(l => `<div class="debug-log-line">${l}</div>`).join('')}</div>`;
+  }
 
   entry.innerHTML = `
     <div class="debug-entry-header">
-      <span class="debug-entry-stage">${stage}${duration ? ` <span class="debug-entry-duration">(${duration})</span>` : ''}</span>
+      <span class="debug-entry-stage">${stage.toUpperCase()}${modelInfoStr ? ` <span class="debug-entry-model">(${modelInfoStr})</span>` : ''}${duration ? ` <span class="debug-entry-duration">(${duration})</span>` : ''}</span>
       <span class="debug-entry-time">${timestamp}</span>
     </div>
+    ${logsHtml}
     <button class="debug-entry-toggle">Show full data</button>
     <div class="debug-entry-data collapsed">${JSON.stringify(displayData, null, 2)}</div>
   `;
@@ -791,6 +821,8 @@ function handleEvent(event, data, ctx) {
 
     case 'error':
       console.error('Generation error:', data);
+      // Mark as completed to stop retry loop - errors should not trigger retries
+      state.completed = true;
       // Show error block in container
       showErrorBlock(container, data, {
         query: currentPageState.query,

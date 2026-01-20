@@ -27,6 +27,11 @@ export interface ClassificationResult {
   isAllergyQuery: boolean;
   isPetQuery: boolean;
   budget?: number;
+  // Model info for debugging
+  modelInfo?: {
+    provider: string;
+    model: string;
+  };
 }
 
 export interface RagFilters {
@@ -333,6 +338,7 @@ export async function classifyQueryWithAI(
   preset?: string
 ): Promise<ClassificationResult> {
   const modelFactory = new ModelFactory(preset || env.MODEL_PRESET || 'production');
+  const config = modelFactory.getConfig('classification');
 
   const messages: Message[] = [
     { role: 'system', content: CLASSIFICATION_SYSTEM_PROMPT },
@@ -363,16 +369,30 @@ export async function classifyQueryWithAI(
         isAllergyQuery: !!parsed.isAllergyQuery,
         isPetQuery: !!parsed.isPetQuery,
         budget: typeof parsed.budget === 'number' ? parsed.budget : undefined,
+        modelInfo: {
+          provider: config.provider,
+          model: response.model || config.model,
+        },
       };
     }
 
-    // Fallback to regex if AI response parsing fails
+    // Fallback to regex if AI response parsing failed, but still include model info
     console.warn('[Classifier] AI response parsing failed, using regex fallback');
-    return classifyQueryRegex(query);
+    const regexResult = classifyQueryRegex(query);
+    regexResult.modelInfo = {
+      provider: config.provider,
+      model: response.model || config.model,
+    };
+    return regexResult;
   } catch (error) {
     console.error('[Classifier] AI classification error:', error);
     // Fallback to regex classification
-    return classifyQueryRegex(query);
+    const regexResult = classifyQueryRegex(query);
+    regexResult.modelInfo = {
+      provider: 'regex',
+      model: 'fallback',
+    };
+    return regexResult;
   }
 }
 
