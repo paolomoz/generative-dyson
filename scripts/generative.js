@@ -740,10 +740,11 @@ function handleEvent(event, data, ctx) {
           if (block && window.decorateBlock) {
             window.decorateBlock(block);
           }
-        } else if (window.decorateBlock) {
-          // Fallback: decorate the element directly
-          window.decorateBlock(blockElement);
         }
+        // NOTE: Do NOT call decorateBlock on dynamically generated blocks.
+        // The streamed blocks are already fully rendered HTML, and calling decorateBlock
+        // would run the EDS block decorator which expects a table-like structure,
+        // destroying the pre-rendered content (e.g., product-cards decorator clears innerHTML).
       }
       break;
 

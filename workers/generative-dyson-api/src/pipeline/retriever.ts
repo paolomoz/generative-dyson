@@ -203,6 +203,33 @@ function extractProductSeries(keywords: string[]): string[] {
 }
 
 /**
+ * Check if query is looking for robot vacuums
+ */
+function isRobotVacuumQuery(query: string, keywords: string[]): boolean {
+  const robotTerms = ['robot', 'robotic', 'autonomous', 'self-cleaning', '360', 'vis nav', 'spot', 'scrub'];
+  const queryLower = query.toLowerCase();
+
+  // Check if query contains robot-related terms
+  for (const term of robotTerms) {
+    if (queryLower.includes(term)) {
+      return true;
+    }
+  }
+
+  // Check keywords
+  for (const keyword of keywords) {
+    const keywordLower = keyword.toLowerCase();
+    for (const term of robotTerms) {
+      if (keywordLower.includes(term)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
  * Retrieve products matching query and classification
  */
 async function retrieveProducts(
@@ -216,6 +243,9 @@ async function retrieveProducts(
   // Extract specific product series from keywords
   const seriesMatches = extractProductSeries(keywords);
 
+  // Check if this is a robot vacuum query
+  const isRobotQuery = isRobotVacuumQuery(query, keywords);
+
   // Build SQL query with filters
   // product_image is stored directly on the products table (first carousel image)
   let sql = `
@@ -225,8 +255,11 @@ async function retrieveProducts(
   `;
   const params: (string | number)[] = [];
 
-  // If specific product series mentioned, prioritize those
-  if (seriesMatches.length > 0) {
+  // If robot vacuum query, prioritize robot products
+  if (isRobotQuery) {
+    sql += ` AND (p.category LIKE '%robot%' OR p.name LIKE '%robot%' OR p.name LIKE '%360%' OR p.name LIKE '%Spot%')`;
+  } else if (seriesMatches.length > 0) {
+    // If specific product series mentioned, prioritize those
     const seriesPlaceholders = seriesMatches.map(() => '?').join(',');
     sql += ` AND (p.series IN (${seriesPlaceholders}) OR p.name LIKE ? OR p.name LIKE ?)`;
     params.push(...seriesMatches);

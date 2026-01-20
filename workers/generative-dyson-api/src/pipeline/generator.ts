@@ -455,6 +455,132 @@ function ensureComparisonTable(
 }
 
 /**
+ * Deduplicate product blocks - prefer product_detail_card over product_card
+ * If both exist, remove product_card to avoid redundancy
+ */
+function deduplicateProductBlocks(atoms: ContentAtom[]): ContentAtom[] {
+  const hasDetailCards = atoms.some(a => a.type === 'product_detail_card');
+  const hasProductCards = atoms.some(a => a.type === 'product_card');
+
+  // If we have both, remove product_card (prefer the more detailed version)
+  if (hasDetailCards && hasProductCards) {
+    console.log('[Generator] Removing product_card in favor of product_detail_card');
+    return atoms.filter(a => a.type !== 'product_card');
+  }
+
+  // If we only have product_card, convert it to product_detail_card for better UX
+  if (hasProductCards && !hasDetailCards) {
+    console.log('[Generator] Converting product_card to product_detail_card');
+    return atoms.map(a => {
+      if (a.type === 'product_card') {
+        return { ...a, type: 'product_detail_card' as AtomType };
+      }
+      return a;
+    });
+  }
+
+  return atoms;
+}
+
+/**
+ * Enrich AI-generated atoms with actual product data from context
+ * This ensures product cards/details have real data even if AI generated empty arrays
+ */
+function enrichAtomsWithContext(
+  atoms: ContentAtom[],
+  context: RetrievalContext
+): ContentAtom[] {
+  return atoms.map(atom => {
+    // Enrich product_detail_card atoms
+    if (atom.type === 'product_detail_card') {
+      const content = atom.content as { products?: unknown[] };
+      if (!content.products?.length && context.products.length > 0) {
+        console.log('[Generator] Enriching product_detail_card with context products');
+        return {
+          ...atom,
+          content: {
+            ...content,
+            products: context.products.slice(0, 3).map(p => ({
+              sku: p.sku,
+              name: p.name,
+              price: p.price,
+              image: p.images?.[0]?.url,
+              features: (p.features || []).slice(0, 4),
+              description: p.description,
+              url: p.url,
+            })),
+          },
+        };
+      }
+    }
+
+    // Enrich product_card atoms
+    if (atom.type === 'product_card') {
+      const content = atom.content as { products?: unknown[] };
+      if (!content.products?.length && context.products.length > 0) {
+        console.log('[Generator] Enriching product_card with context products');
+        return {
+          ...atom,
+          content: {
+            ...content,
+            products: context.products.map(p => ({
+              sku: p.sku,
+              name: p.name,
+              price: p.price,
+              image: p.images?.[0]?.url,
+              features: (p.features || []).slice(0, 4),
+              url: p.url,
+            })),
+          },
+        };
+      }
+    }
+
+    // Enrich product_comparison atoms
+    if (atom.type === 'product_comparison') {
+      const content = atom.content as { products?: unknown[]; features?: unknown[] };
+      if ((!content.products?.length || !content.features?.length) && context.products.length >= 2) {
+        console.log('[Generator] Enriching product_comparison with context products');
+        const compareProducts = context.products.slice(0, 3);
+        return {
+          ...atom,
+          content: {
+            ...content,
+            products: compareProducts.map(p => ({
+              name: p.name,
+              sku: p.sku,
+              image: p.images?.[0]?.url,
+              price: p.price,
+            })),
+            features: buildComparisonFeatures(compareProducts),
+          },
+        };
+      }
+    }
+
+    // Enrich faq_list atoms
+    if (atom.type === 'faq_list') {
+      const content = atom.content as { faqs?: unknown[] };
+      if (!content.faqs?.length && context.faqs.length > 0) {
+        console.log('[Generator] Enriching faq_list with context FAQs');
+        return {
+          ...atom,
+          content: {
+            ...content,
+            faqs: context.faqs.slice(0, 5).map(f => ({
+              question: f.question,
+              answer: f.answer,
+            })),
+          },
+        };
+      }
+    }
+
+    return atom;
+  });
+}
+
+/**
  * Parse Claude response into content atoms
  */
 function parseContentAtoms(
@@ -483,9 +609,13 @@ function parseContentAtoms(
           return true;
         });
 
-        // If we have at least 2 valid atoms, use them (after ensuring comparison table)
+        // If we have at least 2 valid atoms, use them (after enriching, deduplicating, and ensuring comparison table)
         if (validAtoms.length >= 2) {
-          atoms = ensureComparisonTable(validAtoms, classification, context);
+          // Enrich atoms with context data to ensure products/FAQs are populated
+          const enrichedAtoms = enrichAtomsWithContext(validAtoms, context);
+          // Deduplicate product blocks - prefer product_detail_card over product_card
+          const deduplicatedAtoms = deduplicateProductBlocks(enrichedAtoms);
+          atoms = ensureComparisonTable(deduplicatedAtoms, classification, context);
           return atoms;
         }
         // Otherwise fall through to default atom generation
@@ -567,23 +697,8 @@ function parseContentAtoms(
       });
     }
 
-    // If more than 3 products, show remaining in product_card
-    if (context.products.length > maxDetailCards) {
-      const remainingProducts = context.products.slice(maxDetailCards);
-      atoms.push({
-        type: 'product_card',
-        content: {
-          products: remainingProducts.map(p => ({
-            sku: p.sku,
-            name: p.name,
-            price: p.price,
-            image: p.images[0]?.url,
-            features: (p.features || []).slice(0, 4),
-            url: p.url,
-          })),
-        },
-      });
-    }
+    // Note: We only show product_detail_card, not product_card
+    // product_detail_card provides more information and a better UX
   }
 
   // Add FAQs if available
