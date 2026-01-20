@@ -200,6 +200,9 @@ async function connectAndStream(query, container, shimmer, state, callbacks) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    // Track current event across chunks - SSE events may be split across network chunks
+    let currentEvent = null;
+    let currentData = '';
 
     while (true) {
       const { done, value } = await reader.read();
@@ -220,9 +223,6 @@ async function connectAndStream(query, container, shimmer, state, callbacks) {
       // Process complete events from buffer
       const lines = buffer.split('\n');
       buffer = lines.pop() || ''; // Keep incomplete line in buffer
-
-      let currentEvent = null;
-      let currentData = '';
 
       for (const line of lines) {
         if (line.startsWith('event: ')) {
