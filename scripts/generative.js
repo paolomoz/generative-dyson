@@ -390,6 +390,11 @@ function createDebugPanel() {
     .debug-entry-data.collapsed {
       max-height: 60px;
     }
+    .debug-entry-duration {
+      color: #4ec9b0;
+      font-weight: normal;
+      font-size: 10px;
+    }
   `;
   document.head.appendChild(style);
 
@@ -406,11 +411,12 @@ function addDebugEntry(panel, data) {
 
   const timestamp = data.timestamp ? new Date(data.timestamp).toLocaleTimeString() : '';
   const stage = data.stage || 'unknown';
-  const { stage: _, timestamp: __, ...displayData } = data;
+  const duration = data.duration ? `${data.duration}ms` : '';
+  const { stage: _, timestamp: __, duration: ___, ...displayData } = data;
 
   entry.innerHTML = `
     <div class="debug-entry-header">
-      <span class="debug-entry-stage">${stage}</span>
+      <span class="debug-entry-stage">${stage}${duration ? ` <span class="debug-entry-duration">(${duration})</span>` : ''}</span>
       <span class="debug-entry-time">${timestamp}</span>
     </div>
     <button class="debug-entry-toggle">Show full data</button>

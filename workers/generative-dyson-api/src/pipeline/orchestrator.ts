@@ -80,12 +80,30 @@ export async function runPipeline(
     debug = false,
   } = options;
 
+  // Track timing for each stage
+  const timings: Record<string, { start: number; end?: number; duration?: number }> = {};
+
+  const startTiming = (stage: string) => {
+    timings[stage] = { start: Date.now() };
+  };
+
+  const endTiming = (stage: string) => {
+    if (timings[stage]) {
+      timings[stage].end = Date.now();
+      timings[stage].duration = timings[stage].end - timings[stage].start;
+    }
+  };
+
+  const getDuration = (stage: string): number => {
+    return timings[stage]?.duration || 0;
+  };
+
   // Helper to emit debug events
   const emitDebug = async (stage: string, data: Record<string, unknown>) => {
     if (debug) {
       await stream.write({
         event: 'debug',
-        data: { stage, timestamp: Date.now(), ...data },
+        data: { stage, timestamp: Date.now(), duration: getDuration(stage), ...data },
       });
     }
   };
@@ -98,12 +116,14 @@ export async function runPipeline(
 
   try {
     // Phase 1: Classification
+    startTiming('classification');
     await stream.write({
       event: 'progress',
       data: { step: 'classification', message: 'Analyzing your query...', preset },
     });
 
     const classification = await classifyQueryWithAI(query, env as unknown as TypesEnv, preset);
+    endTiming('classification');
 
     await stream.write({
       event: 'classification',
@@ -112,6 +132,7 @@ export async function runPipeline(
         category: classification.category,
         confidence: classification.confidence,
         keywords: classification.keywords,
+        duration: getDuration('classification'),
       },
     });
 
@@ -125,6 +146,7 @@ export async function runPipeline(
     const sessionContext = session ? buildSessionContext(session) : '';
 
     // Phase 2: RAG Retrieval
+    startTiming('retrieval');
     await stream.write({
       event: 'progress',
       data: { step: 'retrieval', message: 'Gathering relevant information...' },
@@ -135,6 +157,7 @@ export async function runPipeline(
       VECTORIZE: env.VECTORIZE,
       AI: env.AI,
     });
+    endTiming('retrieval');
 
     await stream.write({
       event: 'retrieval',
@@ -144,6 +167,7 @@ export async function runPipeline(
         faqs: context.faqs.length,
         videos: context.videos.length,
         accessories: context.accessories.length,
+        duration: getDuration('retrieval'),
       },
     });
 
@@ -157,6 +181,7 @@ export async function runPipeline(
     });
 
     // Stage 3: Deep Reasoning (Claude Opus)
+    startTiming('reasoning');
     await stream.write({
       event: 'progress',
       data: { step: 'reasoning', message: 'Analyzing best approach...' },
@@ -242,6 +267,7 @@ export async function runPipeline(
       undefined, // sessionContext for reasoning (optional)
       preset
     );
+    endTiming('reasoning');
 
     await stream.write({
       event: 'reasoning',
@@ -249,6 +275,7 @@ export async function runPipeline(
         selectedBlocks: reasoning.selectedBlocks.map(b => b.type),
         rationale: reasoning.reasoning.finalDecision,
         confidence: reasoning.confidence,
+        duration: getDuration('reasoning'),
       },
     });
 
@@ -261,6 +288,7 @@ export async function runPipeline(
     });
 
     // Stage 4: Content Generation (using reasoning output)
+    startTiming('generation');
     await stream.write({
       event: 'progress',
       data: { step: 'generation', message: 'Creating personalized content...' },
@@ -283,6 +311,7 @@ export async function runPipeline(
       preset,
       selectedAtoms
     );
+    endTiming('generation');
 
     // Debug: Full generation output
     await emitDebug('generation', {
@@ -298,6 +327,7 @@ export async function runPipeline(
     });
 
     // Stage 5: Block Rendering
+    startTiming('rendering');
     await stream.write({
       event: 'progress',
       data: { step: 'rendering', message: 'Building page blocks...' },
@@ -307,6 +337,7 @@ export async function runPipeline(
       baseUrl,
       imageBaseUrl,
     });
+    endTiming('rendering');
 
     // Debug: Rendered blocks summary
     await emitDebug('rendering', {
@@ -335,6 +366,9 @@ export async function runPipeline(
     }
 
     // Stage 6: Complete
+    const totalDuration = getDuration('classification') + getDuration('retrieval') +
+      getDuration('reasoning') + getDuration('generation') + getDuration('rendering');
+
     await stream.write({
       event: 'complete',
       data: {
@@ -343,6 +377,14 @@ export async function runPipeline(
         title: generation.title,
         description: generation.description,
         slug: generation.slug,
+        timings: {
+          classification: getDuration('classification'),
+          retrieval: getDuration('retrieval'),
+          reasoning: getDuration('reasoning'),
+          generation: getDuration('generation'),
+          rendering: getDuration('rendering'),
+          total: totalDuration,
+        },
       },
     });
 
