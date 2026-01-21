@@ -338,38 +338,61 @@ async function retrieveGuides(
   env: RetrievalEnv
 ): Promise<CleaningGuide[]> {
   try {
-    // Use vector search for guides
+    // Use vector search without type filter - semantic similarity finds relevant content
     const queryEmbedding = await env.AI.run('@cf/baai/bge-base-en-v1.5', {
       text: [query],
     }) as { data: number[][] };
 
     const results = await env.VECTORIZE.query(queryEmbedding.data[0], {
       topK: 5,
-      filter: { type: { $eq: 'guide' } },
       returnMetadata: 'all',
     });
 
     if (!results.matches?.length) return [];
 
-    // Fetch full guide data from D1
+    // Try D1 lookup first for structured guides
     const guideIds = results.matches.map(m => m.metadata?.id).filter(Boolean);
-    if (!guideIds.length) return [];
+    let guides: CleaningGuide[] = [];
 
-    const placeholders = guideIds.map(() => '?').join(',');
-    const guides = await env.DB.prepare(
-      `SELECT * FROM cleaning_guides WHERE id IN (${placeholders})`
-    ).bind(...guideIds).all<Record<string, unknown>>();
+    if (guideIds.length > 0) {
+      const placeholders = guideIds.map(() => '?').join(',');
+      const dbGuides = await env.DB.prepare(
+        `SELECT * FROM cleaning_guides WHERE id IN (${placeholders})`
+      ).bind(...guideIds).all<Record<string, unknown>>();
 
-    return (guides.results || []).map(row => ({
-      id: row.id as number,
-      title: row.title as string,
-      surfaceType: row.surface_type as string,
-      difficulty: row.difficulty as string,
-      timeMinutes: row.time_minutes as number,
-      productsRecommended: row.products_recommended ? JSON.parse(row.products_recommended as string) : [],
-      steps: row.steps ? JSON.parse(row.steps as string) : [],
-      tips: row.tips as string || '',
-    }));
+      guides = (dbGuides.results || []).map(row => ({
+        id: row.id as number,
+        title: row.title as string,
+        surfaceType: row.surface_type as string,
+        difficulty: row.difficulty as string,
+        timeMinutes: row.time_minutes as number,
+        productsRecommended: row.products_recommended ? JSON.parse(row.products_recommended as string) : [],
+        steps: row.steps ? JSON.parse(row.steps as string) : [],
+        tips: row.tips as string || '',
+      }));
+    }
+
+    // Fallback: Build guides from vector metadata if D1 returned nothing
+    // Use all semantic matches since any content can be helpful for guide-type queries
+    if (guides.length === 0 && results.matches.length > 0) {
+      guides = results.matches
+        .slice(0, 5)
+        .map((match, idx) => {
+          const meta = match.metadata || {};
+          return {
+            id: idx,
+            title: (meta.title as string) || (meta.name as string) || 'Guide',
+            surfaceType: (meta.category as string) || '',
+            difficulty: 'medium',
+            timeMinutes: 10,
+            productsRecommended: (meta.sku as string) ? [(meta.sku as string)] : [],
+            steps: [],
+            tips: (meta.content as string) || '',
+          };
+        });
+    }
+
+    return guides;
   } catch (error) {
     console.error('Guide retrieval error:', error);
     return [];
@@ -386,16 +409,22 @@ async function retrieveFAQs(
   env: RetrievalEnv
 ): Promise<FAQ[]> {
   try {
+    console.log('[retrieveFAQs] Starting for query:', query);
+
     const queryEmbedding = await env.AI.run('@cf/baai/bge-base-en-v1.5', {
       text: [query],
     }) as { data: number[][] };
 
-    // Fetch more candidates for re-ranking (15 instead of 5)
+    console.log('[retrieveFAQs] Got embedding, length:', queryEmbedding.data?.[0]?.length);
+
+    // Search all vectors without type filter - semantic similarity finds relevant content
+    // regardless of how it was categorized during ingestion
     const results = await env.VECTORIZE.query(queryEmbedding.data[0], {
       topK: 15,
-      filter: { type: { $eq: 'faq' } },
       returnMetadata: 'all',
     });
+
+    console.log('[retrieveFAQs] Vectorize results:', results.matches?.length || 0, 'matches');
 
     if (!results.matches?.length) return [];
 
@@ -406,9 +435,13 @@ async function retrieveFAQs(
     if (detectedUseCases.length > 0) {
       // Boost scores based on use-case tag matches
       rankedMatches = results.matches.map(match => {
-        // Use-cases are stored as comma-separated string in metadata
-        const faqUseCasesRaw = (match.metadata?.useCases as string) || '';
-        const faqUseCases = faqUseCasesRaw.split(',').map(s => s.trim()).filter(Boolean);
+        // Use-cases may be stored as comma-separated string or array in metadata
+        const useCasesValue = match.metadata?.useCases;
+        const faqUseCases: string[] = Array.isArray(useCasesValue)
+          ? useCasesValue
+          : typeof useCasesValue === 'string'
+            ? useCasesValue.split(',').map(s => s.trim()).filter(Boolean)
+            : [];
 
         // Count matching use-cases
         const matchCount = faqUseCases.filter(uc => detectedUseCases.includes(uc)).length;
@@ -432,39 +465,88 @@ async function retrieveFAQs(
 
     // Take top 5 after re-ranking
     const topMatches = rankedMatches.slice(0, 5);
+
+    // Try D1 lookup first for structured FAQs
     const faqIds = topMatches.map(m => m.metadata?.id).filter(Boolean);
-    if (!faqIds.length) return [];
+    let mappedFaqs: FAQ[] = [];
 
-    const placeholders = faqIds.map(() => '?').join(',');
-    const faqs = await env.DB.prepare(
-      `SELECT * FROM faqs WHERE id IN (${placeholders})`
-    ).bind(...faqIds).all<Record<string, unknown>>();
+    if (faqIds.length > 0) {
+      const placeholders = faqIds.map(() => '?').join(',');
+      const faqs = await env.DB.prepare(
+        `SELECT * FROM faqs WHERE id IN (${placeholders})`
+      ).bind(...faqIds).all<Record<string, unknown>>();
 
-    // Create a map for ordering results by score
-    const idToMatch = new Map(topMatches.map(m => [m.metadata?.id, m]));
+      // Create a map for ordering results by score
+      const idToMatch = new Map(topMatches.map(m => [m.metadata?.id, m]));
 
-    // Map and sort by boosted score
-    const mappedFaqs = (faqs.results || []).map(row => {
-      const useCasesRaw = row.use_cases as string || '';
-      return {
-        id: row.id as number,
-        question: row.question as string,
-        answer: row.answer as string,
-        category: row.category as string || '',
-        topicTags: row.topic_tags as string || '',
-        productsRelated: row.products_related ? JSON.parse(row.products_related as string) : [],
-        useCases: useCasesRaw.split(',').map(s => s.trim()).filter(Boolean),
-      };
-    });
+      // Map and sort by boosted score
+      mappedFaqs = (faqs.results || []).map(row => {
+        const useCasesRaw = row.use_cases as string || '';
+        return {
+          id: row.id as number,
+          question: row.question as string,
+          answer: row.answer as string,
+          category: row.category as string || '',
+          topicTags: row.topic_tags as string || '',
+          productsRelated: row.products_related ? JSON.parse(row.products_related as string) : [],
+          useCases: useCasesRaw.split(',').map(s => s.trim()).filter(Boolean),
+        };
+      });
 
-    // Sort by the boosted score order
-    return mappedFaqs.sort((a, b) => {
-      const scoreA = idToMatch.get(a.id)?.score || 0;
-      const scoreB = idToMatch.get(b.id)?.score || 0;
-      return scoreB - scoreA;
-    });
+      // Sort by the boosted score order
+      mappedFaqs = mappedFaqs.sort((a, b) => {
+        const scoreA = idToMatch.get(a.id)?.score || 0;
+        const scoreB = idToMatch.get(b.id)?.score || 0;
+        return scoreB - scoreA;
+      });
+    }
+
+    console.log('[retrieveFAQs] After D1 lookup, mappedFaqs:', mappedFaqs.length, 'topMatches:', topMatches.length);
+
+    // Fallback: Build FAQs from vector metadata if D1 lookup returned nothing
+    // This handles FAQ chunks that don't have corresponding D1 records
+    if (mappedFaqs.length === 0 && topMatches.length > 0) {
+      mappedFaqs = topMatches.map((match, idx) => {
+        const meta = match.metadata || {};
+        const content = (meta.content as string) || '';
+        const question = (meta.question as string) || '';
+        // Handle useCases which may be a string, array, or undefined
+        const useCasesValue = meta.useCases;
+        const useCases: string[] = Array.isArray(useCasesValue)
+          ? useCasesValue
+          : typeof useCasesValue === 'string'
+            ? useCasesValue.split(',').map(s => s.trim()).filter(Boolean)
+            : [];
+
+        // Extract Q&A from content if question field is empty
+        let extractedQuestion = question;
+        let extractedAnswer = content;
+
+        if (!extractedQuestion && content.includes('Q:')) {
+          const qMatch = content.match(/Q:\s*([^\n?]+\??)/);
+          if (qMatch) extractedQuestion = qMatch[1].trim();
+        }
+        if (content.includes('A:')) {
+          const aMatch = content.match(/A:\s*([^\n]+(?:\n(?!Q:)[^\n]+)*)/);
+          if (aMatch) extractedAnswer = aMatch[1].trim();
+        }
+
+        return {
+          id: idx, // Use index as pseudo-ID since these aren't from D1
+          question: extractedQuestion || content.substring(0, 100),
+          answer: extractedAnswer,
+          category: (meta.category as string) || '',
+          topicTags: (meta.chunkType as string) || '',
+          productsRelated: (meta.sku as string) ? [(meta.sku as string)] : [],
+          useCases,
+        };
+      });
+    }
+
+    console.log('[retrieveFAQs] Returning', mappedFaqs.length, 'FAQs');
+    return mappedFaqs;
   } catch (error) {
-    console.error('FAQ retrieval error:', error);
+    console.error('[retrieveFAQs] Error:', error);
     return [];
   }
 }

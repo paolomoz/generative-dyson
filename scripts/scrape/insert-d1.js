@@ -248,7 +248,12 @@ async function findLatestExtractedFiles() {
 
   const productFiles = files.filter(f => f.startsWith('products_') && f.endsWith('.json'));
   const supportFiles = files.filter(f => f.startsWith('support_') && f.endsWith('.json') && !f.includes('chunks'));
+  // Main product chunks
   const chunkFiles = files.filter(f => f.startsWith('chunks_') && f.endsWith('.json'));
+  // Support chunks (contain support-problem, support-solution, support-symptoms)
+  const supportChunkFiles = files.filter(f => f.startsWith('support_chunks_') && f.endsWith('.json'));
+  // Informational chunks
+  const infoChunkFiles = files.filter(f => f.startsWith('informational_chunks_') && f.endsWith('.json'));
   const imageFiles = files.filter(f => f === 'listings-images.json' || f.endsWith('-images.json'));
 
   const sortByTimestamp = (a, b) => b.localeCompare(a);
@@ -257,6 +262,8 @@ async function findLatestExtractedFiles() {
     products: productFiles.sort(sortByTimestamp)[0],
     support: supportFiles.sort(sortByTimestamp)[0],
     chunks: chunkFiles.sort(sortByTimestamp)[0],
+    supportChunks: supportChunkFiles.sort(sortByTimestamp)[0],
+    infoChunks: infoChunkFiles.sort(sortByTimestamp)[0],
     images: imageFiles.sort(sortByTimestamp)[0],
   };
 }
@@ -463,6 +470,8 @@ async function main() {
   console.log('  Products:', files.products);
   console.log('  Support:', files.support);
   console.log('  Chunks:', files.chunks);
+  console.log('  Support chunks:', files.supportChunks || '(none found)');
+  console.log('  Info chunks:', files.infoChunks || '(none found)');
   console.log('  Images:', files.images || '(none found)');
 
   // Load extracted data
@@ -472,9 +481,37 @@ async function main() {
   const support = JSON.parse(
     await fs.readFile(path.join(CONFIG.extractedDir, files.support), 'utf-8')
   );
-  const chunks = JSON.parse(
+
+  // Load all chunk files and merge them
+  let chunks = JSON.parse(
     await fs.readFile(path.join(CONFIG.extractedDir, files.chunks), 'utf-8')
   );
+
+  // Load and merge support chunks (support-problem, support-solution, etc.)
+  if (files.supportChunks) {
+    try {
+      const supportChunks = JSON.parse(
+        await fs.readFile(path.join(CONFIG.extractedDir, files.supportChunks), 'utf-8')
+      );
+      chunks = chunks.concat(supportChunks);
+      console.log(`  Merged ${supportChunks.length} support chunks`);
+    } catch (e) {
+      console.log('  Note: Could not load support chunks file');
+    }
+  }
+
+  // Load and merge informational chunks
+  if (files.infoChunks) {
+    try {
+      const infoChunks = JSON.parse(
+        await fs.readFile(path.join(CONFIG.extractedDir, files.infoChunks), 'utf-8')
+      );
+      chunks = chunks.concat(infoChunks);
+      console.log(`  Merged ${infoChunks.length} informational chunks`);
+    } catch (e) {
+      console.log('  Note: Could not load informational chunks file');
+    }
+  }
 
   // Load product images if available
   let productImages = [];
@@ -491,7 +528,7 @@ async function main() {
   console.log('\nData loaded:');
   console.log(`  Products: ${products.length}`);
   console.log(`  Support articles: ${support.length}`);
-  console.log(`  RAG chunks: ${chunks.length}`);
+  console.log(`  RAG chunks (total): ${chunks.length}`);
   console.log(`  Product images: ${productImages.length}`);
 
   // Filter valid data
@@ -548,9 +585,11 @@ async function main() {
     stats.chunks = chunkResult.processed;
 
     // Save chunk IDs for Vectorize insertion
-    const chunkMapping = chunkData.map(c => ({
+    // Include chunkType so insert-vectorize.js can map to correct type filter
+    const chunkMapping = chunkData.map((c, idx) => ({
       id: c.id,
       content: c.content,
+      chunkType: validChunks[idx].chunkType,  // Preserve chunkType for Vectorize type mapping
       metadata: c.metadata,
     }));
 
