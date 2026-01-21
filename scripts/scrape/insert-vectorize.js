@@ -268,6 +268,9 @@ function prepareMetadata(chunk) {
     sku: chunk.metadata?.sku || '',
     name: chunk.metadata?.name || '',
     title: chunk.metadata?.title || '',
+    // FAQ-specific metadata for personalized retrieval
+    question: chunk.metadata?.question || '',
+    useCases: chunk.metadata?.useCases || '',
   };
 }
 

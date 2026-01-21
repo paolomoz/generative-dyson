@@ -25,6 +25,8 @@ export interface ContentAtom {
 export type AtomType =
   | 'heading'
   | 'hero'
+  | 'contextual_hero'
+  | 'personalized_recommendation'
   | 'product_card'
   | 'product_detail_card'
   | 'product_comparison'
@@ -183,9 +185,11 @@ function buildContextString(context: RetrievalContext): string {
   }
 
   if (context.faqs.length > 0) {
-    parts.push('\nRELEVANT FAQs:');
+    parts.push('\nRELEVANT FAQs (use these to explain WHY products fit user needs):');
     for (const f of context.faqs) {
-      parts.push(`Q: ${f.question}\nA: ${(f.answer || '').slice(0, 200)}...`);
+      // Highlight FAQs that have matching use-cases
+      const useCaseInfo = f.useCases?.length ? ` [Relevant for: ${f.useCases.join(', ')}]` : '';
+      parts.push(`Q: ${f.question}${useCaseInfo}\nA: ${(f.answer || '').slice(0, 200)}...`);
     }
   }
 

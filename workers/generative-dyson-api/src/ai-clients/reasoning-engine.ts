@@ -72,6 +72,8 @@ CRITICAL - Your reasoning will be shown directly to users. Write like you're tal
 | cleaning-guide | Surface-specific cleaning tips - for how-to queries |
 | video-showcase | Video tutorials or demos - for visual learners |
 | best-pick | Prominent "Best Pick" callout with visual emphasis - use to highlight a single recommended product |
+| contextual-hero | Personalized hero with headline reflecting user's specific situation - for personalized recommendations |
+| personalized-recommendation | Explains WHY specific products fit user's needs with reasoning - for personalized product discovery |
 
 ## Block Selection Guidelines
 
@@ -175,6 +177,25 @@ Keywords: "purifier", "air quality", "pollution", "hepa", "fan", "cooling", "hea
 - Highlight HEPA+Carbon filtration
 - For Hot+Cool: emphasize year-round use
 - Block sequence: hero, feature-highlights, product-cards, follow-up
+
+### 13. Personalized Product Discovery Queries
+Detection: Query contains personal context like:
+- Family/household: "family of five", "just me", "couple", "kids", "children"
+- Living situation: "5 room flat", "small apartment", "large house", "multi-story"
+- User characteristics: "elderly", "arthritis", "limited mobility", "senior", "aging"
+- Specific needs: "pet hair", "allergies", "daily cleaning", "quick clean"
+
+Response approach:
+- Lead with contextual-hero that reflects their specific situation
+- Use personalized-recommendation block to explain WHY products fit their needs
+- Include product-detail-cards for recommended products
+- Add feature-highlights showing features that match their context
+- Block sequence: contextual-hero, personalized-recommendation, product-detail-cards, feature-highlights, follow-up
+
+Content guidance:
+- Headline should acknowledge their situation: "Perfect for a busy family home"
+- Recommendations must explain reasoning: "The V15 is ideal for you because..."
+- Connect product features to their stated needs
 
 ## Output Format
 

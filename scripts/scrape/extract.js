@@ -949,6 +949,23 @@ function extractInformational($, url) {
     });
   }
 
+  // Extract FAQs if present (same selector as product pages)
+  const faqs = [];
+  $('.faq-q-and-a__accordion, .js-faq-q-and-a .accordion').each((_, faqEl) => {
+    const $faq = $(faqEl);
+    const questionEl = $faq.find('.faq-q-and-a__accordion-heading-text, [itemprop="name"]').first();
+    const answerEl = $faq.find('[itemprop="text"]').first();
+
+    if (questionEl.length && answerEl.length) {
+      const question = questionEl.text().trim();
+      const answer = answerEl.text().trim();
+
+      if (question && answer && question.length > 5 && answer.length > 5) {
+        faqs.push({ question, answer });
+      }
+    }
+  });
+
   // Determine category from URL
   let category = 'general';
   if (url.includes('vacuum') || url.includes('floorcare')) category = 'vacuum-cleaners';
@@ -966,6 +983,7 @@ function extractInformational($, url) {
     contentSections: contentSections.slice(0, 20),
     keyPoints: keyPoints.slice(0, 15),
     variants: variants.slice(0, 30),
+    faqs: faqs.slice(0, 50),
     images: images.slice(0, 5),
     sourceUrl: url,
     extractedAt: new Date().toISOString(),
@@ -1121,6 +1139,41 @@ function sanitizeChunkText(text) {
     .replace(/\n +/g, '\n')           // Remove leading spaces after newline
     .replace(/ +\n/g, '\n')           // Remove trailing spaces before newline
     .trim();
+}
+
+/**
+ * Classify FAQ content into use-case categories for personalized retrieval
+ * @param {string} question - The FAQ question
+ * @param {string} answer - The FAQ answer
+ * @returns {string[]} - Array of use-case tags
+ */
+function classifyFAQUseCases(question, answer) {
+  const content = (question + ' ' + answer).toLowerCase();
+  const useCases = [];
+
+  // User characteristics / accessibility
+  if (/elderly|senior|aging|arthritis|limited mobility|older/i.test(content)) useCases.push('elderly-friendly');
+  if (/lightweight|easy to use|ergonomic|comfortable|effortless/i.test(content)) useCases.push('ergonomic');
+
+  // Household types
+  if (/family|families|children|kids|busy household/i.test(content)) useCases.push('family-homes');
+  if (/pet|dog|cat|fur|dander|animal hair/i.test(content)) useCases.push('homes-with-pets');
+  if (/allergy|allergies|asthma|hepa|filtration|dust|pollen/i.test(content)) useCases.push('allergy-sufferers');
+
+  // Space considerations
+  if (/large home|big home|multi-story|multi-room|whole house|spacious/i.test(content)) useCases.push('large-homes');
+  if (/small|apartment|compact|studio|limited space/i.test(content)) useCases.push('small-spaces');
+
+  // Surface types
+  if (/carpet|rug|soft floor/i.test(content)) useCases.push('carpet-cleaning');
+  if (/hard floor|hardwood|tile|laminate/i.test(content)) useCases.push('hard-floors');
+
+  // Use patterns
+  if (/quick clean|daily|everyday|regular/i.test(content)) useCases.push('daily-cleaning');
+  if (/deep clean|thorough|intensive/i.test(content)) useCases.push('deep-cleaning');
+  if (/cordless|portable|handheld|car|stairs/i.test(content)) useCases.push('portability');
+
+  return [...new Set(useCases)];
 }
 
 /**
@@ -1324,6 +1377,22 @@ function toInformationalRAGChunks(data) {
       content: sanitizeChunkText(`${data.relatedProductLine || data.title} - Available Variants:\n${variantText}`),
       chunkType: 'informational-variants',
       metadata: { ...baseMetadata, variantCount: data.variants.length },
+    });
+  }
+
+  // FAQ chunks - generate individual chunks for better retrieval
+  if (data.faqs && data.faqs.length > 0) {
+    data.faqs.forEach((faq) => {
+      const useCases = classifyFAQUseCases(faq.question, faq.answer);
+      chunks.push({
+        content: sanitizeChunkText(`Q: ${faq.question}\nA: ${faq.answer}`),
+        chunkType: 'informational-faq',
+        metadata: {
+          ...baseMetadata,
+          question: faq.question.substring(0, 200),
+          useCases: useCases.join(','),
+        },
+      });
     });
   }
 

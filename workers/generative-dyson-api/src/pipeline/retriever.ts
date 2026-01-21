@@ -66,6 +66,7 @@ export interface FAQ {
   category: string;
   topicTags: string;
   productsRelated: string[];
+  useCases?: string[];  // Use-case tags for personalized matching
 }
 
 export interface Video {
@@ -376,7 +377,8 @@ async function retrieveGuides(
 }
 
 /**
- * Retrieve FAQs
+ * Retrieve FAQs with use-case based re-ranking
+ * Fetches more candidates than needed, then re-ranks by use-case match
  */
 async function retrieveFAQs(
   query: string,
@@ -388,15 +390,49 @@ async function retrieveFAQs(
       text: [query],
     }) as { data: number[][] };
 
+    // Fetch more candidates for re-ranking (15 instead of 5)
     const results = await env.VECTORIZE.query(queryEmbedding.data[0], {
-      topK: 5,
+      topK: 15,
       filter: { type: { $eq: 'faq' } },
       returnMetadata: 'all',
     });
 
     if (!results.matches?.length) return [];
 
-    const faqIds = results.matches.map(m => m.metadata?.id).filter(Boolean);
+    // Re-rank by use-case match if we have detected use-cases
+    const detectedUseCases = classification.detectedUseCases || [];
+    let rankedMatches = results.matches;
+
+    if (detectedUseCases.length > 0) {
+      // Boost scores based on use-case tag matches
+      rankedMatches = results.matches.map(match => {
+        // Use-cases are stored as comma-separated string in metadata
+        const faqUseCasesRaw = (match.metadata?.useCases as string) || '';
+        const faqUseCases = faqUseCasesRaw.split(',').map(s => s.trim()).filter(Boolean);
+
+        // Count matching use-cases
+        const matchCount = faqUseCases.filter(uc => detectedUseCases.includes(uc)).length;
+
+        // Boost score by 0.1 per matching use-case
+        const boostedScore = match.score + (matchCount * 0.1);
+
+        return {
+          ...match,
+          score: boostedScore,
+          _useCaseMatches: matchCount, // Track for debugging/logging
+        };
+      }).sort((a, b) => b.score - a.score);
+
+      // Log re-ranking effect for debugging
+      const boostedCount = rankedMatches.filter(m => ((m as { _useCaseMatches?: number })._useCaseMatches ?? 0) > 0).length;
+      if (boostedCount > 0) {
+        console.log(`[Retriever] FAQ re-ranking: ${boostedCount} FAQs boosted for use-cases: ${detectedUseCases.join(', ')}`);
+      }
+    }
+
+    // Take top 5 after re-ranking
+    const topMatches = rankedMatches.slice(0, 5);
+    const faqIds = topMatches.map(m => m.metadata?.id).filter(Boolean);
     if (!faqIds.length) return [];
 
     const placeholders = faqIds.map(() => '?').join(',');
@@ -404,14 +440,29 @@ async function retrieveFAQs(
       `SELECT * FROM faqs WHERE id IN (${placeholders})`
     ).bind(...faqIds).all<Record<string, unknown>>();
 
-    return (faqs.results || []).map(row => ({
-      id: row.id as number,
-      question: row.question as string,
-      answer: row.answer as string,
-      category: row.category as string || '',
-      topicTags: row.topic_tags as string || '',
-      productsRelated: row.products_related ? JSON.parse(row.products_related as string) : [],
-    }));
+    // Create a map for ordering results by score
+    const idToMatch = new Map(topMatches.map(m => [m.metadata?.id, m]));
+
+    // Map and sort by boosted score
+    const mappedFaqs = (faqs.results || []).map(row => {
+      const useCasesRaw = row.use_cases as string || '';
+      return {
+        id: row.id as number,
+        question: row.question as string,
+        answer: row.answer as string,
+        category: row.category as string || '',
+        topicTags: row.topic_tags as string || '',
+        productsRelated: row.products_related ? JSON.parse(row.products_related as string) : [],
+        useCases: useCasesRaw.split(',').map(s => s.trim()).filter(Boolean),
+      };
+    });
+
+    // Sort by the boosted score order
+    return mappedFaqs.sort((a, b) => {
+      const scoreA = idToMatch.get(a.id)?.score || 0;
+      const scoreB = idToMatch.get(b.id)?.score || 0;
+      return scoreB - scoreA;
+    });
   } catch (error) {
     console.error('FAQ retrieval error:', error);
     return [];

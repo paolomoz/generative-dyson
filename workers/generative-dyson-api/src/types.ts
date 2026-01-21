@@ -169,7 +169,9 @@ export type BlockType =
   | 'empathy-hero'
   | 'best-pick'
   | 'cleaning-guide'
-  | 'video-showcase';
+  | 'video-showcase'
+  | 'contextual-hero'
+  | 'personalized-recommendation';
 
 // ============================================
 // Reasoning Types

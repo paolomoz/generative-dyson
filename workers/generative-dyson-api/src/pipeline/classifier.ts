@@ -27,6 +27,8 @@ export interface ClassificationResult {
   isAllergyQuery: boolean;
   isPetQuery: boolean;
   budget?: number;
+  // Detected use-cases for FAQ filtering/boosting
+  detectedUseCases: string[];
   // Model info for debugging
   modelInfo?: {
     provider: string;
@@ -358,6 +360,9 @@ export async function classifyQueryWithAI(
       const type = validateQueryType(parsed.type);
       const category = validateCategory(parsed.category);
 
+      // Detect use-cases from query for FAQ filtering/boosting
+      const detectedUseCases = detectUseCases(query);
+
       return {
         type,
         category,
@@ -369,6 +374,7 @@ export async function classifyQueryWithAI(
         isAllergyQuery: !!parsed.isAllergyQuery,
         isPetQuery: !!parsed.isPetQuery,
         budget: typeof parsed.budget === 'number' ? parsed.budget : undefined,
+        detectedUseCases,
         modelInfo: {
           provider: config.provider,
           model: response.model || config.model,
@@ -543,6 +549,9 @@ export function classifyQueryRegex(query: string): ClassificationResult {
   // Determine image needs based on query type
   const needsProductImages = ['product', 'comparison', 'accessory', 'commercial'].includes(classifiedType);
 
+  // Detect use-cases from query for FAQ filtering/boosting
+  const detectedUseCases = detectUseCases(query);
+
   return {
     type: classifiedType,
     category,
@@ -554,6 +563,7 @@ export function classifyQueryRegex(query: string): ClassificationResult {
     isAllergyQuery,
     isPetQuery,
     budget,
+    detectedUseCases,
   };
 }
 
@@ -574,6 +584,41 @@ function extractBudget(query: string): number | undefined {
   }
 
   return undefined;
+}
+
+/**
+ * Detect use-cases from query for FAQ filtering/boosting
+ * Returns array of use-case tags that match the user's context
+ */
+function detectUseCases(query: string): string[] {
+  const q = query.toLowerCase();
+  const useCases: string[] = [];
+
+  // User demographics/needs
+  if (/elderly|senior|aging|arthritis|limited mobility|older/i.test(q)) useCases.push('elderly-friendly');
+  if (/family|families|children|kids|busy household/i.test(q)) useCases.push('family-homes');
+  if (/pet|dog|cat|fur|dander|animal/i.test(q)) useCases.push('homes-with-pets');
+  if (/allergy|allergies|asthma|hepa|filtration|dust|pollen/i.test(q)) useCases.push('allergy-sufferers');
+
+  // Ergonomic/physical considerations
+  if (/lightweight|easy|ergonomic|comfortable|grip|maneuver/i.test(q)) useCases.push('ergonomic');
+
+  // Home size/type
+  if (/large home|big home|multi-story|multi-room|whole house/i.test(q)) useCases.push('large-homes');
+  if (/small|apartment|compact|studio|flat/i.test(q)) useCases.push('small-spaces');
+
+  // Floor types
+  if (/carpet|rug|carpeted/i.test(q)) useCases.push('carpet-cleaning');
+  if (/hard floor|hardwood|tile|laminate|vinyl/i.test(q)) useCases.push('hard-floors');
+
+  // Cleaning frequency/type
+  if (/daily|everyday|regular|frequent/i.test(q)) useCases.push('daily-cleaning');
+  if (/deep clean|thorough|intensive/i.test(q)) useCases.push('deep-cleaning');
+
+  // Portability needs
+  if (/cordless|portable|car|stairs|handheld/i.test(q)) useCases.push('portability');
+
+  return useCases;
 }
 
 /**

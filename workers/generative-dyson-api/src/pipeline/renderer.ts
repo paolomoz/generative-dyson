@@ -96,6 +96,10 @@ function renderAtom(atom: ContentAtom, options: RenderOptions, isFirst = false):
       return renderCTA(content);
     case 'text_block':
       return renderTextBlock(content, isFirst);
+    case 'contextual_hero':
+      return renderContextualHero(content, options);
+    case 'personalized_recommendation':
+      return renderPersonalizedRecommendation(content, options);
     default:
       console.warn(`Unknown atom type: ${type}`);
       return null;
@@ -600,6 +604,104 @@ function renderTextBlock(content: Record<string, unknown>, isFirst = false): Ren
   return {
     type: 'text',
     html: `<p>${escapeHtml(text)}</p>`,
+  };
+}
+
+/**
+ * Render contextual hero block
+ * A personalized hero with headline reflecting user's specific situation
+ */
+function renderContextualHero(
+  content: Record<string, unknown>,
+  options: RenderOptions
+): RenderedBlock {
+  const { heading, subheading, context, image, style = 'dark' } = content as {
+    heading?: string;
+    subheading?: string;
+    context?: string; // User's situation context
+    image?: string;
+    style?: 'light' | 'dark';
+  };
+
+  const imageHtml = image
+    ? `<div class="hero-image"><picture><img src="${image}" alt="${heading || ''}"></picture></div>`
+    : '';
+
+  const contextHtml = context
+    ? `<div class="hero-context"><p class="context-badge">${escapeHtml(context)}</p></div>`
+    : '';
+
+  return {
+    type: 'contextual-hero',
+    html: `<div class="hero contextual ${style}">
+  ${contextHtml}
+  <div class="hero-content">
+    ${heading ? `<h1>${escapeHtml(heading)}</h1>` : ''}
+    ${subheading ? `<p class="hero-subheading">${escapeHtml(subheading)}</p>` : ''}
+  </div>
+  ${imageHtml}
+</div>`,
+    sectionStyle: style,
+  };
+}
+
+/**
+ * Render personalized recommendation block
+ * Explains WHY specific products fit user's needs with reasoning
+ */
+function renderPersonalizedRecommendation(
+  content: Record<string, unknown>,
+  options: RenderOptions
+): RenderedBlock {
+  const { heading, introduction, recommendations } = content as {
+    heading?: string;
+    introduction?: string;
+    recommendations?: Array<{
+      product: {
+        name: string;
+        sku?: string;
+        price?: number;
+        image?: string;
+        url?: string;
+      };
+      reason: string;
+      keyFeatures?: string[];
+    }>;
+  };
+
+  if (!recommendations?.length) {
+    return { type: 'personalized-recommendation', html: '' };
+  }
+
+  const recommendationsHtml = recommendations.map(rec => {
+    const featuresHtml = rec.keyFeatures?.length
+      ? `<ul class="rec-features">${rec.keyFeatures.map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ul>`
+      : '';
+
+    return `<div class="personalized-rec-item">
+      <div class="rec-product">
+        ${rec.product.image ? `<img src="${rec.product.image}" alt="${escapeHtml(rec.product.name)}">` : ''}
+        <div class="rec-product-info">
+          <h4>${escapeHtml(rec.product.name)}</h4>
+          ${rec.product.price != null ? `<span class="rec-price">£${rec.product.price.toFixed(2)}</span>` : ''}
+        </div>
+      </div>
+      <div class="rec-reason">
+        <p class="why-label"><strong>Why it's perfect for you:</strong></p>
+        <p>${escapeHtml(rec.reason)}</p>
+        ${featuresHtml}
+      </div>
+      ${rec.product.url ? `<a href="${rec.product.url}" class="button secondary">View Details</a>` : ''}
+    </div>`;
+  }).join('');
+
+  return {
+    type: 'personalized-recommendation',
+    html: `<div class="personalized-recommendation">
+  ${heading ? `<h3>${escapeHtml(heading)}</h3>` : ''}
+  ${introduction ? `<p class="rec-intro">${escapeHtml(introduction)}</p>` : ''}
+  <div class="rec-items">${recommendationsHtml}</div>
+</div>`,
   };
 }
 

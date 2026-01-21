@@ -4,7 +4,9 @@
       "mcp__playwright__browser_take_screenshot",
       "mcp__playwright__browser_console_messages",
       "Bash(tree:*)",
-      "Bash(wc:*)"
+      "Bash(wc:*)",
+      "Bash(grep:*)",
+      "Bash(xargs -I {} bash -c 'echo \"\"File: {}\"\"; grep -l \"\"js-faq-q-and-a\"\" {} || echo \"\"No FAQ\"\"')"
     ]
   }
 }
