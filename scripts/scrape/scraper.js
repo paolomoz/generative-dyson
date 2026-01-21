@@ -334,6 +334,11 @@ async function saveScrapedData(results, outputDir) {
 
     switch (result.pageType) {
       case 'product':
+        // Skip products without images
+        if (!result.data.images || result.data.images.length === 0) {
+          console.log(`  Skipping product (no images): ${result.data.name || result.url}`);
+          break;
+        }
         grouped.products.push({
           ...toProductRecord(result.data),
           specs: toSpecsRecord(result.data),

@@ -456,8 +456,8 @@ export function validateProduct(product) {
     qualityScore -= 15;
   }
   if (!product.images || product.images.length === 0) {
-    warnings.push('No images found');
-    qualityScore -= 5;
+    errors.push('No images found - product images are required');
+    qualityScore -= 25;
   }
   if (!product.features || product.features.length === 0) {
     warnings.push('No features extracted');
@@ -509,6 +509,7 @@ export function toProductRecord(product) {
     price_tier: product.priceTier,
     description: product.description,
     short_description: product.description?.substring(0, 200),
+    features: JSON.stringify(product.features || []),
     key_benefits: JSON.stringify(product.keyBenefits || []),
     faqs: JSON.stringify(product.faqs || []),
     reviews: JSON.stringify(product.reviews || []),

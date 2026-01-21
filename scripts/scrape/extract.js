@@ -1095,6 +1095,7 @@ function toProductRecord(product) {
     price_tier: product.priceTier,
     description: product.description,
     short_description: product.description?.substring(0, 200),
+    features: JSON.stringify(product.features || []),
     key_benefits: JSON.stringify(product.keyBenefits || []),
     feature_tags: Array.isArray(product.featureTags) ? product.featureTags.join(',') : product.featureTags,
     use_cases: Array.isArray(product.useCases) ? product.useCases.join(',') : product.useCases,
@@ -1490,6 +1491,13 @@ async function main() {
       if (pageType === 'product') {
         const product = extractProduct($, url);
         const validation = validateProduct(product);
+
+        // Skip products without images - they won't be useful without visuals
+        if (!product.images || product.images.length === 0) {
+          console.log(`    Skipped: No images found`);
+          results.errors.push({ url, pageType, errors: ['No images found - skipping product'] });
+          continue;
+        }
 
         if (validation.valid) {
           results.products.push({
